@@ -86,6 +86,9 @@ export default function Navbar() {
             <NavLink to="/" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
               {t('navbar.discover')}
             </NavLink>
+            <NavLink to="/stöbern" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
+              {t('navbar.browse')}
+            </NavLink>
             <NavLink to="/create" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
               {t('navbar.host')}
             </NavLink>

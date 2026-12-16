@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase'
-import { Search, UtensilsCrossed, Plus, Map, List } from 'lucide-react'
+import { Search, UtensilsCrossed, Plus, Map, List, Calendar, MapPin, ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import DinnerCard from '../components/DinnerCard'
@@ -20,26 +20,6 @@ const CUISINE_VALUES = {
   indian: 'Indisch',
   mediterranean: 'Mediterran',
   vegetarian: 'Vegetarisch'
-}
-
-const CUISINE_IMAGES = {
-  italian: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?w=400&h=300&fit=crop&q=80',
-  asian: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=400&h=300&fit=crop&q=80',
-  german: 'https://images.unsplash.com/photo-1599921841143-819065a55cc6?w=400&h=300&fit=crop&q=80',
-  mexican: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=400&h=300&fit=crop&q=80',
-  indian: 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=400&h=300&fit=crop&q=80',
-  mediterranean: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&h=300&fit=crop&q=80',
-  vegetarian: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400&h=300&fit=crop&q=80',
-}
-
-const CUISINE_EMOJI = {
-  italian: '🍝',
-  asian: '🍜',
-  german: '🥨',
-  mexican: '🌮',
-  indian: '🍛',
-  mediterranean: '🥗',
-  vegetarian: '🥬',
 }
 
 export default function Entdecken() {
@@ -71,40 +51,71 @@ export default function Entdecken() {
 
   return (
     <>
-      <section className="hero">
-        <h1>{t('discover.heroTitle')} <em>{t('discover.heroTitleItalic')}</em></h1>
-        <p>{t('discover.heroSubtitle')}</p>
-        <div className="hero-buttons">
-          <button className="btn btn-primary" onClick={() => navigate('/create')}><Plus size={18}/>{t('discover.hostDinner')}</button>
-          <button className="btn btn-outline" onClick={() => document.querySelector('.search-section')?.scrollIntoView({behavior:'smooth'})}><UtensilsCrossed size={18}/>{t('discover.discoverDinner')}</button>
+      <section className="hero hero-split">
+        <div className="hero-copy">
+          <h1>
+            {t('discover.heroTitle')}{' '}
+            <span className="hero-accent">{t('discover.heroTitleItalic')}</span>
+          </h1>
+          <p>{t('discover.heroSubtitle')}</p>
+          <div className="hero-buttons">
+            <button className="btn btn-primary" onClick={() => navigate('/create')}><Plus size={18}/>{t('discover.hostDinner')}</button>
+            <button className="btn btn-quiet" onClick={() => document.querySelector('.search-section')?.scrollIntoView({behavior:'smooth'})}>{t('discover.discoverDinner')}</button>
+          </div>
+        </div>
+        <div className="hero-visual" aria-hidden="true">
+          <div className="hero-table">
+            <div className="hero-plate hero-plate-1" />
+            <div className="hero-plate hero-plate-2" />
+            <div className="hero-plate hero-plate-3" />
+            <div className="hero-candle">
+              <div className="hero-candle-flame" />
+              <div className="hero-candle-wax" />
+            </div>
+            <div className="hero-chair hero-chair-empty" />
+          </div>
         </div>
       </section>
 
       <RecommendedDinners dinners={dinners} />
 
-      <section className="cuisine-cards-section">
-        <h2 className="cuisine-cards-title">{t('discover.cuisinesTitle', 'Entdecke Küchen')}</h2>
-        <div className="cuisine-cards-grid">
-          {CUISINE_KEYS.filter(k => k !== 'all').map((key) => (
-            <button
-              key={key}
-              className={`cuisine-card ${activeCuisine === key ? 'active' : ''}`}
-              onClick={() => setActiveCuisine(activeCuisine === key ? 'all' : key)}
-            >
-              <img
-                src={CUISINE_IMAGES[key]}
-                alt={t(`discover.cuisines.${key}`)}
-                className="cuisine-card-img"
-                loading="lazy"
-              />
-              <div className="cuisine-card-overlay">
-                <span className="cuisine-card-emoji">{CUISINE_EMOJI[key]}</span>
-                <span className="cuisine-card-label">{t(`discover.cuisines.${key}`)}</span>
+      {(() => {
+        const featured = dinners
+          .filter((d) => !isPastDinner(d))
+          .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
+        if (!featured) return null
+        return (
+          <section className="featured-section">
+            <div className="featured-label">Als nächstes</div>
+            <button className="featured-card" onClick={() => navigate(`/dinner/${featured.id}`)}>
+              <div className="featured-card-media">
+                {featured.imageUrl ? (
+                  <img src={featured.imageUrl} alt="" />
+                ) : (
+                  <div className="featured-card-media-fallback">
+                    <UtensilsCrossed size={32} />
+                  </div>
+                )}
+              </div>
+              <div className="featured-card-body">
+                {featured.cuisine && (
+                  <span className="featured-card-cuisine">{featured.cuisine}</span>
+                )}
+                <h3 className="featured-card-title">{featured.title}</h3>
+                <div className="featured-card-meta">
+                  {featured.date && (
+                    <span><Calendar size={14} />{featured.date}</span>
+                  )}
+                  {featured.location && (
+                    <span><MapPin size={14} />{featured.location}</span>
+                  )}
+                </div>
+                <span className="featured-card-cta">Details ansehen <ArrowRight size={14} /></span>
               </div>
             </button>
-          ))}
-        </div>
-      </section>
+          </section>
+        )
+      })()}
 
       <section className="search-section">
         <div className="search-bar">
