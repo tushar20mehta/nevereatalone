@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase'
 import { Search, UtensilsCrossed, Plus, Map, List, Calendar, MapPin, ArrowRight } from 'lucide-react'
@@ -8,6 +8,7 @@ import DinnerCard from '../components/DinnerCard'
 import DinnerMap from '../components/DinnerMap'
 import RecommendedDinners from '../components/RecommendedDinners'
 import { isPastDinner } from '../utils/dinner'
+import { useScrollProgress, useRevealOnScroll } from '../hooks/useScrollProgress'
 
 const CUISINE_KEYS = ['all', 'italian', 'asian', 'german', 'mexican', 'indian', 'mediterranean', 'vegetarian']
 // Maps translation key to English internal value stored on dinners (we keep German values in DB for backwards compat)
@@ -30,6 +31,10 @@ export default function Entdecken() {
   const [activeCuisine, setActiveCuisine] = useState('all')
   const [viewMode, setViewMode] = useState('list')
   const navigate = useNavigate()
+  const heroRef = useRef(null)
+  const featuredRef = useRef(null)
+  useScrollProgress(heroRef, { distance: 500 })
+  useRevealOnScroll(featuredRef)
 
   useEffect(() => {
     const q = query(collection(db, 'dinners'), orderBy('createdAt', 'desc'))
@@ -51,7 +56,7 @@ export default function Entdecken() {
 
   return (
     <>
-      <section className="hero hero-split">
+      <section ref={heroRef} className="hero hero-split">
         <div className="hero-copy">
           <h1>
             {t('discover.heroTitle')}{' '}
@@ -85,7 +90,7 @@ export default function Entdecken() {
           .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
         if (!featured) return null
         return (
-          <section className="featured-section">
+          <section ref={featuredRef} className="featured-section reveal">
             <div className="featured-label">Als nächstes</div>
             <button className="featured-card" onClick={() => navigate(`/dinner/${featured.id}`)}>
               <div className="featured-card-media">

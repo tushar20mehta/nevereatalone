@@ -387,7 +387,20 @@ input, textarea, select {
   border-bottom-color: var(--color-primary);
 }
 
-/* ===== Hero Visual (CSS-drawn table scene) ===== */
+/* ===== Hero Visual (CSS-drawn table scene, scroll-driven) ===== */
+/*
+ * Scene tells a story as the user scrolls through the hero.
+ * --scroll runs 0→1 and is written by useScrollProgress on the hero element.
+ * Derived progress values pace the stages:
+ *   candle lights:    0.00 → 0.25
+ *   plates settle:    0.10 → 0.55 (staggered)
+ *   chair hint fades: 0.35 → 0.70
+ *   scene recedes:    0.60 → 1.00 (gentle fade + translate)
+ */
+.hero {
+  --scroll: 0;
+}
+
 .hero-visual {
   aspect-ratio: 1 / 1;
   max-width: 440px;
@@ -396,6 +409,11 @@ input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* scene gently recedes as user scrolls past hero */
+  transform: translateY(calc(var(--scroll) * -24px));
+  opacity: calc(1 - clamp(0, calc((var(--scroll) - 0.6) * 1.2), 0.3));
+  transition: opacity 0.2s linear;
+  will-change: transform, opacity;
 }
 
 .hero-table {
@@ -403,7 +421,11 @@ input, textarea, select {
   width: 100%;
   height: 100%;
   background:
-    radial-gradient(ellipse 60% 40% at 50% 85%, rgba(200, 112, 42, 0.08) 0%, transparent 70%),
+    radial-gradient(
+      ellipse 60% 40% at 50% 85%,
+      rgba(200, 112, 42, calc(0.04 + var(--scroll) * 0.1)) 0%,
+      transparent 70%
+    ),
     linear-gradient(135deg, #f3ebe0 0%, #e8dcc8 100%);
   border-radius: 24px;
   overflow: hidden;
@@ -415,13 +437,19 @@ input, textarea, select {
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f5efe4 70%, #e2d6c1 100%);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 2px 6px rgba(0, 0, 0, 0.06);
+  will-change: transform, opacity;
 }
 
+/* Each plate has its own entry window inside 0.10–0.55 of scroll.
+   Formula: progress = clamp((scroll - start) / 0.25, 0, 1) */
 .hero-plate-1 {
   width: 32%;
   aspect-ratio: 1;
   top: 42%;
   left: 14%;
+  --p: clamp(0, calc((var(--scroll) - 0.10) / 0.25), 1);
+  opacity: var(--p);
+  transform: translateY(calc((1 - var(--p)) * 16px)) scale(calc(0.9 + var(--p) * 0.1));
 }
 
 .hero-plate-2 {
@@ -429,6 +457,9 @@ input, textarea, select {
   aspect-ratio: 1;
   top: 42%;
   right: 14%;
+  --p: clamp(0, calc((var(--scroll) - 0.20) / 0.25), 1);
+  opacity: var(--p);
+  transform: translateY(calc((1 - var(--p)) * 16px)) scale(calc(0.9 + var(--p) * 0.1));
 }
 
 .hero-plate-3 {
@@ -436,8 +467,9 @@ input, textarea, select {
   aspect-ratio: 1;
   top: 70%;
   left: 50%;
-  transform: translateX(-50%);
-  opacity: 0.6;
+  --p: clamp(0, calc((var(--scroll) - 0.30) / 0.25), 1);
+  opacity: calc(var(--p) * 0.65);
+  transform: translateX(-50%) translateY(calc((1 - var(--p)) * 14px)) scale(calc(0.9 + var(--p) * 0.1));
 }
 
 .hero-candle {
@@ -459,27 +491,61 @@ input, textarea, select {
   border-radius: 3px;
 }
 
+/* Flame grows + brightens as candle "lights" over 0.00–0.25. */
 .hero-candle-flame {
   position: absolute;
   top: 0;
   left: 50%;
-  transform: translateX(-50%);
+  --f: clamp(0, calc(var(--scroll) / 0.25), 1);
+  transform: translateX(-50%) translateY(calc((1 - var(--f)) * 6px)) scale(calc(0.3 + var(--f) * 0.7));
+  transform-origin: 50% 100%;
   width: 10px;
   height: 14px;
   background: radial-gradient(ellipse at 50% 70%, #ffc77a 0%, #e8912a 60%, transparent 100%);
   border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
   filter: blur(0.5px);
+  opacity: calc(0.25 + var(--f) * 0.75);
+  will-change: transform, opacity;
 }
 
 .hero-chair {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
   bottom: -2%;
   width: 40%;
   height: 20%;
+  --c: clamp(0, calc((var(--scroll) - 0.35) / 0.35), 1);
+  transform: translateX(-50%) translateY(calc((1 - var(--c)) * 12px));
+  opacity: calc(0.4 + var(--c) * 0.6);
   background: linear-gradient(180deg, transparent 0%, rgba(140, 100, 60, 0.12) 100%);
   border-top: 1px dashed rgba(140, 100, 60, 0.3);
+  will-change: transform, opacity;
+}
+
+/* ===== Reveal-on-scroll ===== */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s cubic-bezier(0.22, 0.61, 0.36, 1),
+              transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-visual,
+  .hero-plate,
+  .hero-candle-flame,
+  .hero-chair {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .hero-plate-3 { opacity: 0.6 !important; }
+  .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
 
 /* Responsive hero */
