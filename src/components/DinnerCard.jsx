@@ -4,9 +4,10 @@ import { useNavigate } from 'react-router-dom'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useTranslation } from 'react-i18next'
+import { formatDinnerDate } from '../utils/dinner'
 
 export default function DinnerCard({ dinner }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const [hostInstagram, setHostInstagram] = useState('')
 
@@ -39,7 +40,7 @@ export default function DinnerCard({ dinner }) {
         <span className="dinner-card-cuisine">{dinner.cuisine}</span>
         <h3>{dinner.title}</h3>
         {dinner.date && (
-          <p className="dinner-card-info"><Calendar size={14} /> {dinner.date}</p>
+          <p className="dinner-card-info"><Calendar size={14} /> {formatDinnerDate(dinner, i18n.language)}</p>
         )}
         {dinner.location && (
           <p className="dinner-card-info"><MapPin size={14} /> {dinner.location}</p>

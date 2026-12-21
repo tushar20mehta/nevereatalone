@@ -119,3 +119,24 @@ export function isPastDinner(dinner, now = new Date()) {
     return false
   }
 }
+
+/**
+ * Human-readable date for a dinner in the given locale, e.g.
+ * "Sa., 11. Apr." (de) / "Sat, Apr 11" (en), plus the time if set.
+ * Falls back to the raw value when it can't be parsed.
+ */
+export function formatDinnerDate(dinner, locale = 'de') {
+  const d = parseDinnerDate(dinner)
+  if (!d) return dinner?.date != null ? String(dinner.date) : ''
+  const sameYear = d.getFullYear() === new Date().getFullYear()
+  const datePart = d.toLocaleDateString(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  })
+  const time = dinner.time && /^\d{1,2}:\d{2}/.test(String(dinner.time).trim())
+    ? String(dinner.time).trim().slice(0, 5)
+    : ''
+  return time ? `${datePart} · ${time}` : datePart
+}

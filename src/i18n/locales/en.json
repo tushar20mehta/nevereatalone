@@ -80,7 +80,10 @@
     "empty": "No dinners yet",
     "emptySubtitle": "Be the first to host a dinner!",
     "createNow": "Create a dinner now",
-    "recommendedTitle": "Recommended for you"
+    "recommendedTitle": "Recommended for you",
+    "featuredLabel": "Up next",
+    "featuredCta": "View details",
+    "heroSeat": "Your seat"
   },
   "host": {
     "title": "Host a dinner",

@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next'
 import DinnerCard from '../components/DinnerCard'
 import DinnerMap from '../components/DinnerMap'
 import RecommendedDinners from '../components/RecommendedDinners'
-import { isPastDinner } from '../utils/dinner'
+import HeroTable from '../components/HeroTable'
+import { isPastDinner, parseDinnerDate, formatDinnerDate } from '../utils/dinner'
 import { useScrollProgress, useRevealOnScroll } from '../hooks/useScrollProgress'
 
 const CUISINE_KEYS = ['all', 'italian', 'asian', 'german', 'mexican', 'indian', 'mediterranean', 'vegetarian']
@@ -24,7 +25,7 @@ const CUISINE_VALUES = {
 }
 
 export default function Entdecken() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [dinners, setDinners] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -69,16 +70,7 @@ export default function Entdecken() {
           </div>
         </div>
         <div className="hero-visual" aria-hidden="true">
-          <div className="hero-table">
-            <div className="hero-plate hero-plate-1" />
-            <div className="hero-plate hero-plate-2" />
-            <div className="hero-plate hero-plate-3" />
-            <div className="hero-candle">
-              <div className="hero-candle-flame" />
-              <div className="hero-candle-wax" />
-            </div>
-            <div className="hero-chair hero-chair-empty" />
-          </div>
+          <HeroTable seatLabel={t('discover.heroSeat')} />
         </div>
       </section>
 
@@ -87,11 +79,11 @@ export default function Entdecken() {
       {(() => {
         const featured = dinners
           .filter((d) => !isPastDinner(d))
-          .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
+          .sort((a, b) => (parseDinnerDate(a)?.getTime() ?? Infinity) - (parseDinnerDate(b)?.getTime() ?? Infinity))[0]
         if (!featured) return null
         return (
           <section ref={featuredRef} className="featured-section reveal">
-            <div className="featured-label">Als nächstes</div>
+            <h2 className="featured-label">{t('discover.featuredLabel')}</h2>
             <button className="featured-card" onClick={() => navigate(`/dinner/${featured.id}`)}>
               <div className="featured-card-media">
                 {featured.imageUrl ? (
@@ -109,13 +101,13 @@ export default function Entdecken() {
                 <h3 className="featured-card-title">{featured.title}</h3>
                 <div className="featured-card-meta">
                   {featured.date && (
-                    <span><Calendar size={14} />{featured.date}</span>
+                    <span><Calendar size={14} />{formatDinnerDate(featured, i18n.language)}</span>
                   )}
                   {featured.location && (
                     <span><MapPin size={14} />{featured.location}</span>
                   )}
                 </div>
-                <span className="featured-card-cta">Details ansehen <ArrowRight size={14} /></span>
+                <span className="featured-card-cta">{t('discover.featuredCta')} <ArrowRight size={14} /></span>
               </div>
             </button>
           </section>

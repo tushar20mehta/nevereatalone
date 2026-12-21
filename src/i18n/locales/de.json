@@ -80,7 +80,10 @@
     "empty": "Noch keine Dinner",
     "emptySubtitle": "Sei die erste Person, die ein Dinner hostet!",
     "createNow": "Jetzt Dinner erstellen",
-    "recommendedTitle": "Für dich empfohlen"
+    "recommendedTitle": "Für dich empfohlen",
+    "featuredLabel": "Als Nächstes",
+    "featuredCta": "Details ansehen",
+    "heroSeat": "Dein Platz"
   },
   "host": {
     "title": "Dinner hosten",
