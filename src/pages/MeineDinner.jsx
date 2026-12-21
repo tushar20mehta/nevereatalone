@@ -50,7 +50,7 @@ export default function MeineDinner() {
   }
 
   const handleDeleteAllPast = async () => {
-    const past = currentDinnersRaw.filter(isPastDinner)
+    const past = currentDinnersRaw.filter((d) => isPastDinner(d))
     if (past.length === 0) return
     if (!window.confirm(t('myDinners.confirmDeleteAll', { count: past.length }))) return
     setDeletingPast(true)
@@ -85,7 +85,7 @@ export default function MeineDinner() {
 
   const currentDinnersRaw = tab === 'hosted' ? hostedDinners : joinedDinners
   const upcomingDinners = currentDinnersRaw.filter((d) => !isPastDinner(d))
-  const pastDinners = currentDinnersRaw.filter(isPastDinner)
+  const pastDinners = currentDinnersRaw.filter((d) => isPastDinner(d))
 
   const renderDinnerCard = (dinner, isPast) => (
     <div key={dinner.id} className={`managed-dinner-card ${isPast ? 'past-dinner' : ''}`}>
