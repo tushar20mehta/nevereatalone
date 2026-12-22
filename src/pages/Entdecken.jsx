@@ -11,6 +11,7 @@ import Evening from '../components/Evening'
 import Film from '../components/Film'
 import { DishImage, DishStage, PhotoNote, DISH_KEYS, dishOf } from '../components/Dish'
 import { LoadError } from '../components/PageStatus'
+import { useAuth } from '../context/AuthContext'
 import { useHome } from '../hooks/useHome'
 import { distanceKm, distanceText } from '../utils/geo'
 import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_VALUES, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
@@ -32,6 +33,7 @@ export default function Entdecken() {
   const { t, i18n } = useTranslation()
   const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [dinners, setDinners] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -131,6 +133,11 @@ export default function Entdecken() {
     const taken = (dinner.guests || []).length
     const free = Math.max(0, max - taken)
     const isFull = max > 0 && free === 0
+    // Hosts and people already at the table have nothing left to ask for.
+    const mine = !user ? null
+      : dinner.hostId === user.uid ? 'discover.yours'
+      : (dinner.guests || []).includes(user.uid) ? 'discover.youAreIn'
+      : (dinner.pendingGuests || []).includes(user.uid) ? 'discover.youAsked' : null
     const cuisineKey = CUISINE_KEY_BY_VALUE[dinner.cuisine]
     const cuisine = cuisineKey ? t(`discover.cuisines.${cuisineKey}`) : dinner.cuisine
     const time = dinnerTime(dinner)
@@ -154,7 +161,8 @@ export default function Entdecken() {
                 <span aria-hidden="true">{isFull ? t('discover.full') : t('discover.seatsFree', { count: free })}</span>
               </span>
             )}
-            {!isFull && (
+            {mine && <Link to={to} className="btn btn-outline" data-guide="dinner">{t(mine)}</Link>}
+            {!mine && !isFull && (
               <Link to={to} className="btn btn-primary">{dinner.approvalRequired ? t('dinner.requestJoin') : t('discover.takeSeat')}</Link>
             )}
           </div>

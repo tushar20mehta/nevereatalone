@@ -1,5 +1,5 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { UtensilsCrossed, LogOut, Globe, Menu, X } from 'lucide-react'
+import { UtensilsCrossed, LogOut, Globe, Menu, X, MessageCircleQuestion, MessageCircleOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -80,6 +80,19 @@ export default function Navbar() {
           </div>
 
           <div className="navbar-right">
+            {/* On phones this sits in the menu instead. */}
+            <button
+              type="button"
+              className="language-btn guide-btn"
+              role="switch"
+              aria-checked={!guideOff}
+              aria-label={t('guide.name')}
+              title={guideOff ? t('guide.on') : t('guide.off')}
+              onClick={() => switchGuide(!guideOff)}
+            >
+              {guideOff ? <MessageCircleOff size={18} aria-hidden="true" /> : <MessageCircleQuestion size={18} aria-hidden="true" />}
+              <span>{guideOff ? t('guide.stateOff') : t('guide.stateOn')}</span>
+            </button>
             <div className="language-switcher" ref={langRef}>
               <button
                 className="language-btn"
@@ -104,9 +117,6 @@ export default function Navbar() {
                     onClick={() => changeLanguage('en')}
                   >
                     English
-                  </button>
-                  <button className="language-option guide-option" onClick={() => { switchGuide(!guideOff); setLangOpen(false) }}>
-                    {guideOff ? t('guide.on') : t('guide.off')}
                   </button>
                 </div>
               )}
@@ -158,6 +168,9 @@ export default function Navbar() {
                       {t(item.label)}
                     </NavLink>
                   ))}
+                  <button type="button" className="logo-dropdown-link logo-dropdown-guide" onClick={() => { switchGuide(!guideOff); setMenuOpen(false) }}>
+                    {guideOff ? t('guide.on') : t('guide.off')}
+                  </button>
                   {user ? (
                     <>
                       <NavLink to="/profile" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>

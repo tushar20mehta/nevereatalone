@@ -15,6 +15,7 @@ const TOPICS = [
   ['.film-play, .film-chapter', 'film'],
   ['.navbar-host', 'host'],
   ['.navbar-login', 'login'],
+  ['.guide-btn, .logo-dropdown-guide', 'switch'],
   ['.language-btn', 'language'],
   ['.navbar-link[href="/"], .navbar-logo', 'discover'],
   ['.navbar-link[href^="/st"]', 'browse'],
