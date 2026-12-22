@@ -1,6 +1,6 @@
 /**
- * Backup the entire users + dinners collections to a local JSON file
- * (workaround for Spark-tier projects without native Firestore export).
+ * Backup the whole database, subcollections included (private addresses, chats, teams),
+ * to a local JSON file. scripts/restore-firestore.mjs puts it back. (Workaround for Spark-tier projects without native Firestore export.)
  *
  * Usage:
  *   GOOGLE_APPLICATION_CREDENTIALS=~/secrets/nevereatalone-sa.json \
@@ -25,7 +25,6 @@ import { dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
 
 const PROJECT = 'nevereatalone-2'
-const COLLECTIONS = ['users', 'dinners', 'runningDinners']
 
 function parseArgs() {
   const args = process.argv.slice(2)
@@ -47,21 +46,21 @@ function defaultOutputPath() {
 }
 
 /**
- * Recursively convert Firestore values into plain JSON-safe objects.
- * - Timestamp → ISO string
+ * Recursively convert Firestore values into plain JSON-safe objects that can be restored.
+ * - Timestamp → { _timestamp: [seconds, nanoseconds] }
  * - GeoPoint  → { _latitude, _longitude }
- * - DocumentReference → path string
+ * - DocumentReference → { _reference: path }
  * - Date      → ISO string
  * - Arrays / objects: recurse
  */
 function sanitize(value) {
   if (value === null || value === undefined) return value
-  if (value instanceof Timestamp) return value.toDate().toISOString()
+  if (value instanceof Timestamp) return { _timestamp: [value.seconds, value.nanoseconds] }
   if (value instanceof Date) return value.toISOString()
   if (value instanceof GeoPoint) {
     return { _latitude: value.latitude, _longitude: value.longitude }
   }
-  if (value instanceof DocumentReference) return value.path
+  if (value instanceof DocumentReference) return { _reference: value.path }
   if (Array.isArray(value)) return value.map(sanitize)
   if (typeof value === 'object') {
     const out = {}
@@ -71,9 +70,13 @@ function sanitize(value) {
   return value
 }
 
-async function dumpCollection(db, name) {
-  const snap = await db.collection(name).get()
-  return snap.docs.map(doc => ({ id: doc.id, data: sanitize(doc.data()) }))
+// listDocuments also returns documents that only exist as parents of a subcollection.
+async function dump(collection, documents) {
+  for (const ref of await collection.listDocuments()) {
+    const snap = await ref.get()
+    if (snap.exists) documents[ref.path] = sanitize(snap.data())
+    for (const sub of await ref.listCollections()) await dump(sub, documents)
+  }
 }
 
 async function main() {
@@ -82,42 +85,42 @@ async function main() {
 
   console.log(`\n🔐 Firestore backup (Spark-tier workaround)`)
   console.log(`   project: ${PROJECT}`)
-  console.log(`   collections: ${COLLECTIONS.join(', ')}`)
   console.log(`   output: ${outputPath}\n`)
 
-  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  const emulator = !!process.env.FIRESTORE_EMULATOR_HOST
+  if (!emulator && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
     console.error('❌ GOOGLE_APPLICATION_CREDENTIALS is not set.')
     console.error('   Export it to point at your service account JSON:')
     console.error('   export GOOGLE_APPLICATION_CREDENTIALS=~/secrets/nevereatalone-sa.json')
     process.exit(1)
   }
 
-  initializeApp({ credential: applicationDefault() })
+  initializeApp({ projectId: PROJECT, ...(!emulator && { credential: applicationDefault() }) })
   const db = getFirestore()
 
-  const collections = {}
-  for (const name of COLLECTIONS) {
-    process.stdout.write(`   • fetching ${name}... `)
-    collections[name] = await dumpCollection(db, name)
-    console.log(`${collections[name].length} docs`)
+  const documents = {}
+  for (const collection of await db.listCollections()) await dump(collection, documents)
+  // "dinners/abc/private/location" counts as dinners/private
+  const counts = {}
+  for (const path of Object.keys(documents)) {
+    const kind = path.split('/').filter((_, i) => i % 2 === 0).join('/')
+    counts[kind] = (counts[kind] || 0) + 1
   }
 
   const payload = {
     exportedAt: new Date().toISOString(),
     project: PROJECT,
-    collections
+    documents
   }
 
   mkdirSync(dirname(outputPath), { recursive: true })
-  writeFileSync(outputPath, JSON.stringify(payload, null, 2), 'utf8')
+  writeFileSync(outputPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 })
 
   const { size } = statSync(outputPath)
   const kb = (size / 1024).toFixed(1)
 
   console.log('\n📊 Summary')
-  for (const name of COLLECTIONS) {
-    console.log(`   ${name}: ${collections[name].length} docs`)
-  }
+  for (const [kind, n] of Object.entries(counts)) console.log(`   ${kind}: ${n} docs`)
   console.log(`   file:  ${outputPath}`)
   console.log(`   size:  ${kb} KB`)
   console.log('\n✅ Backup complete.\n')

@@ -21,7 +21,7 @@ import { initializeApp, applicationDefault } from 'firebase-admin/app'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 
 const write = process.argv.includes('--write')
-initializeApp({ credential: applicationDefault(), projectId: 'nevereatalone-2' })
+initializeApp({ projectId: 'nevereatalone-2', ...(!process.env.FIRESTORE_EMULATOR_HOST && { credential: applicationDefault() }) })
 const db = getFirestore()
 
 const USER_FIELDS = ['email', 'allergies', 'postalCode', 'plz', 'address', 'street', 'location', 'geo']
@@ -30,46 +30,58 @@ const present = (data, fields) => fields.filter((f) => f in data)
 const removal = (fields) => Object.fromEntries(fields.map((f) => [f, FieldValue.delete()]))
 let changed = 0
 
-// Copy first and remove second, in one batch: either both happen or neither does.
-async function move(ref, fields, copies) {
-  changed += 1
-  console.log(`${write ? 'moving' : 'would move'} ${ref.path}: ${fields.join(', ')}`)
-  if (!write) return
-  const batch = db.batch()
-  for (const [target, data] of copies) {
-    if (!(await target.get()).exists) batch.set(target, data)
+// One transaction per document: either all of it happens or nothing does, and if someone
+// saves in the meantime it starts over with their values.
+async function move(ref, allFields, copiesOf) {
+  const plan = async (tx) => {
+    const d = (await tx.get(ref)).data()
+    const fields = d ? present(d, allFields) : []
+    if (!fields.length) return null
+    const copies = []
+    for (const [target, data] of copiesOf(d)) copies.push([target, data, (await tx.get(target)).data()])
+    return { fields, copies }
   }
-  batch.update(ref, removal(fields))
-  await batch.commit()
+  const result = await db.runTransaction(async (tx) => {
+    const p = await plan(tx)
+    if (p && write) {
+      // Values already in the private place are newer and win; only missing ones are added.
+      for (const [target, data, there] of p.copies) tx.set(target, { ...data, ...there })
+      tx.update(ref, removal(p.fields))
+    }
+    return p
+  })
+  if (!result) return
+  changed += 1
+  console.log(`${write ? 'moved' : 'would move'} ${ref.path}: ${result.fields.join(', ')}`)
+  for (const [target, data, there] of result.copies) {
+    const differs = Object.keys(data).filter((k) => there && k in there && data[k] && String(data[k]) !== String(there[k]))
+    if (differs.length) console.log(`   note: ${target.path} already has another ${differs.join(', ')}; that one is kept, the old one is only in the backup`)
+  }
 }
 
 for (const user of (await db.collection('users').get()).docs) {
-  const d = user.data()
-  const fields = present(d, USER_FIELDS)
-  if (!fields.length) continue
-  const details = { postalCode: d.postalCode || d.plz || '', country: d.country || 'DE', geo: null, allergies: d.allergies || [], shareAllergies: false }
-  // A free-text address is kept for its owner, since a postcode cannot always be read from it.
-  const old = [d.address, d.street, d.location].filter(Boolean).join('\n')
-  await move(user.ref, fields, [[user.ref.collection('private').doc('details'), { ...details, ...(old && !details.postalCode && { oldAddress: old }) }]])
+  await move(user.ref, USER_FIELDS, (d) => {
+    const details = { postalCode: d.postalCode || d.plz || '', country: d.country || 'DE', geo: null, allergies: d.allergies || [], shareAllergies: false }
+    // A free-text address is kept for its owner, since a postcode cannot always be read from it.
+    const old = [d.address, d.street, d.location].filter(Boolean).join('\n')
+    return [[user.ref.collection('private').doc('details'), { ...details, ...(old && !details.postalCode && { oldAddress: old }) }]]
+  })
 }
 
 for (const dinner of (await db.collection('dinners').get()).docs) {
-  const d = dinner.data()
-  const fields = present(d, ['address', 'street', 'postalCode'])
-  if (!fields.length) continue
-  const street = d.address || d.street || ''
-  await move(dinner.ref, fields, street || d.postalCode ? [[dinner.ref.collection('private').doc('location'), { street, postalCode: d.postalCode || '' }]] : [])
+  await move(dinner.ref, ['address', 'street', 'postalCode'], (d) => {
+    const street = d.address || d.street || ''
+    return street || d.postalCode ? [[dinner.ref.collection('private').doc('location'), { street, postalCode: d.postalCode || '' }]] : []
+  })
 }
 
-for (const event of (await db.collection('runningDinners').get()).docs) {
-  for (const team of (await event.ref.collection('teams').get()).docs) {
-    const d = team.data()
-    const fields = present(d, TEAM_FIELDS)
-    if (!fields.length) continue
-    const address = [d.address, [d.plz, d.city].filter(Boolean).join(' ')].filter(Boolean).join('\n')
-    const copies = [[team.ref.collection('private').doc('contact'), { address, country: d.country || 'DE', partnerEmail: d.partnerEmail || '' }]]
-    if (d.route?.length) copies.push([team.ref.collection('private').doc('route'), { route: d.route }])
-    await move(team.ref, fields, copies)
+for (const event of await db.collection('runningDinners').listDocuments()) {
+  for (const team of (await event.collection('teams').get()).docs) {
+    await move(team.ref, TEAM_FIELDS, (d) => {
+      const address = [d.address, [d.plz, d.city].filter(Boolean).join(' ')].filter(Boolean).join('\n')
+      const contact = [team.ref.collection('private').doc('contact'), { address, country: d.country || 'DE', partnerEmail: d.partnerEmail || '' }]
+      return d.route?.length ? [contact, [team.ref.collection('private').doc('route'), { route: d.route }]] : [contact]
+    })
   }
 }
 
