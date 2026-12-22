@@ -66,7 +66,7 @@
     "heroSubtitle": "Find dinners near you or invite others to join you. No one should have to eat alone.",
     "hostDinner": "Host a dinner",
     "discoverDinner": "Discover dinners",
-    "searchPlaceholder": "City or title",
+    "searchPlaceholder": "City, title or restaurant",
     "all": "All",
     "cuisinesTitle": "Discover Cuisines",
     "cuisines": {
@@ -129,7 +129,16 @@
     "anyDistance": "Any distance",
     "upTo": "up to {{km}} km",
     "veryClose": "less than 2 km away",
-    "kmAway": "about {{km}} km away"
+    "kmAway": "about {{km}} km away",
+    "withHost": "with {{name}}",
+    "inRestaurant": "At a restaurant: {{name}}",
+    "colHostOut": "With whom",
+    "placeLabel": "Place",
+    "places": {
+      "all": "All",
+      "home": "At home",
+      "restaurant": "At a restaurant"
+    }
   },
   "host": {
     "title": "Host a dinner",
@@ -153,7 +162,20 @@
     "submitting": "Creating…",
     "error": "Error creating dinner.",
     "onlyGuests": "Only confirmed guests see this",
-    "onlyGuestsText": "Everyone else sees your area and a rough distance."
+    "onlyGuestsText": "Everyone else sees your area and a rough distance.",
+    "place": "Where will you eat?",
+    "places": {
+      "home": "At my home",
+      "restaurant": "At a restaurant"
+    },
+    "subtitleOut": "Suggest a restaurant and a time. Others sign up to join you.",
+    "dinnerTitlePlaceholderOut": "e.g. Pizza in the neighbourhood",
+    "descriptionPlaceholderOut": "Why there? Is a table booked? Does everyone pay for themselves?",
+    "restaurant": "Name of the restaurant",
+    "restaurantPlaceholder": "e.g. Trattoria on the Square",
+    "venuePlaceholder": "e.g. 4 Market Square",
+    "venueHint": "Everyone can see the restaurant’s name and address.",
+    "maxGuestsOut": "Seats for others"
   },
   "myDinners": {
     "title": "My Dinners",
@@ -192,7 +214,9 @@
     "saved": "Saved",
     "noSaved": "Nothing saved yet",
     "saveHint": "Tap “Save” while browsing and the dinner will wait here.",
-    "forget": "Remove from saved"
+    "forget": "Remove from saved",
+    "wishCount_one": "{{count}} open wish",
+    "wishCount_other": "{{count}} open wishes"
   },
   "dinner": {
     "past": "Past",
@@ -251,7 +275,9 @@
     "ratingLabel_one": "{{count}} star",
     "ratingLabel_other": "{{count}} stars",
     "yellowIsYou": "The yellow plate is yours.",
-    "cannotEat": "Can’t eat: {{list}}"
+    "cannotEat": "Can’t eat: {{list}}",
+    "youHostOut": "You suggested this get-together.",
+    "showOnMap": "See it on the map"
   },
   "chat": {
     "title": "Group chat",
@@ -339,7 +365,9 @@
     "confirmRequest": "Request a seat at {{name}}’s?",
     "confirmYesJoin": "Yes, take a seat",
     "confirmYesRequest": "Yes, request it",
-    "confirmNo": "Not after all"
+    "confirmNo": "Not after all",
+    "confirmJoinOut": "Take a seat at the table with {{name}}?",
+    "confirmRequestOut": "Request a seat at the table with {{name}}?"
   },
   "runningDinner": {
     "title": "Running Dinner",
@@ -443,10 +471,10 @@
     "section2Intro": "We collect and process the following personal data:",
     "section2Item1": "<strong>Account data:</strong> Name, email address (via Google authentication)",
     "section2Item2": "<strong>Profile picture:</strong> Optionally uploaded photo, stored as a compressed base64 string",
-    "section2Item3": "<strong>Location:</strong> City (visible to signed-in users) and, if you choose, your postcode (visible only to you). As a host, the street, number and postcode of your dinner, visible only to confirmed guests; a point rounded to about one kilometre is public. For Running Dinners, your team’s address, visible to the organizer and the teams eating at your place",
+    "section2Item3": "<strong>Location:</strong> City (visible to signed-in users) and, if you choose, your postcode (visible only to you). As a host, the street, number and postcode of your dinner, visible only to confirmed guests; a point rounded to about one kilometre is public. For get-togethers at a restaurant, the restaurant’s name, address and map position are public. For Running Dinners, your team’s address, visible to the organizer and the teams eating at your place",
     "section2Item4": "<strong>Health data (Art. 9 GDPR):</strong> Allergies and intolerances, only if you choose to give them. They are visible only to you. Hosts who have confirmed you as a guest see them only if you have expressly agreed in your profile",
     "section2Item5": "<strong>Preferences:</strong> Cuisine preferences, preferred course type for Running Dinner",
-    "section2Item6": "<strong>Usage:</strong> Created dinners, participations, chat messages, swipe decisions, team registrations",
+    "section2Item6": "<strong>Usage:</strong> Created dinners, participations, chat messages, wishes to hosts (visible only to you and the person you wrote to), swipe decisions, team registrations",
     "section2Item7": "<strong>Technical data:</strong> IP address, browser type, access time (via Firebase infrastructure)",
     "section3Title": "3. Legal bases",
     "section3Intro": "Processing of your data takes place on the basis of the following legal grounds:",
@@ -509,7 +537,7 @@
     "heroToday": "Someone’s cooking for you tonight.",
     "heroSoon": "Someone’s cooking for you soon.",
     "heroOpen": "Pull up a chair.",
-    "intro": "Eat together, live together: people cook at home and lay a place for you.",
+    "intro": "Eat together, live together: people cook at home and lay a place for you. Or you meet at a restaurant.",
     "introBlank": "Eat together, live together: people invite you to eat at their home. No dinner is coming up yet. Why not start?",
     "seeDinners": "See the dinners",
     "cookYourself": "Host one yourself",
@@ -542,7 +570,9 @@
     "howBlank": "You say what’s for dinner, when it starts and how many chairs you have. Anyone who wants to join signs up. Only your guests see your address.",
     "joinTitle": "Would you rather join one?",
     "joinText": "Check back soon. Or come as a pair to a Running Dinner: three courses in three kitchens in one evening.",
-    "joinCta": "See Running Dinners"
+    "joinCta": "See Running Dinners",
+    "outText": "Rather not at home?",
+    "outCta": "Suggest a restaurant"
   },
   "film": {
     "label": "How Never Eat Alone works, in four chapters",
@@ -588,7 +618,7 @@
     "close": "Close companion",
     "idle": "Keep scrolling, I’ll explain what you see.",
     "film": "The film shows an evening in four chapters.",
-    "host": "You cook and invite people to your home.",
+    "host": "You cook at home or suggest a restaurant.",
     "login": "Log in with Google. You need it to join or to cook.",
     "language": "Choose the language.",
     "discover": "All upcoming dinners at a glance.",
@@ -602,8 +632,8 @@
     "toDinner": "Opens the dinner. That’s where you take a seat.",
     "cookThis": "Pick a cuisine and invite people to it.",
     "dinner": "A meal at someone’s home. The title opens the details.",
-    "map": "Shows on a map where people are cooking.",
-    "search": "Finds dinners by city, title or cuisine.",
+    "map": "Shows on the map where people are eating.",
+    "search": "Finds dinners by city, title, cuisine or restaurant.",
     "hostName": "You’ll be eating at this person’s home.",
     "address": "Only confirmed guests see the exact address.",
     "chat": "Everyone who’s coming writes here.",
@@ -635,6 +665,50 @@
     "instagram": "Opens the Instagram profile.",
     "needs": "Only you see this, so you can cook to suit.",
     "onlyYou": "This is not part of your profile.",
-    "postcode": "This shows you roughly how far away a dinner is."
+    "postcode": "This shows you roughly how far away a dinner is.",
+    "hostNameOut": "This person suggested the get-together and will be there.",
+    "addressOut": "A restaurant is public, so everyone can see the address.",
+    "dinnerOut": "A get-together at a restaurant. The title opens the rest.",
+    "wish": "Write to the person who suggested this, even before you sign up.",
+    "wishes": "Wishes for you. You can reply or take over the new time.",
+    "formPlace": "Cook at home or suggest a restaurant.",
+    "formVenue": "Everyone who looks at the get-together sees the restaurant.",
+    "formSeatsOut": "How many people can join? Don’t count yourself."
+  },
+  "wish": {
+    "noSeat": "Sending it does not sign you up yet.",
+    "ask": "Does the time not suit you, or do you have a question?",
+    "write": "Write to {{name}}",
+    "title": "Your wish to {{name}}",
+    "onlyHost": "Only {{name}} reads this.",
+    "time": "Another time (optional)",
+    "text": "Message (optional)",
+    "placeholder": "e.g. I don’t finish work until half past seven.",
+    "send": "Send wish",
+    "sent": "{{name}} has your wish.",
+    "sendError": "That didn’t work. Please try again in a moment.",
+    "yours": "Your wish to {{name}}",
+    "wantsTime": "Rather at {{time}}",
+    "waiting": "{{name}} hasn’t replied yet. The reply will appear here.",
+    "moved": "The get-together is now at {{time}}.",
+    "replyFrom": "Reply from {{name}}:",
+    "change": "Change",
+    "withdraw": "Withdraw",
+    "withdrawn": "Wish withdrawn.",
+    "listTitle": "Wishes for you",
+    "reply": "Reply",
+    "changeReply": "Change reply",
+    "replyTo": "Reply to {{name}}",
+    "sendReply": "Send reply",
+    "yourReply": "Your reply:",
+    "answered": "Reply sent.",
+    "answerError": "The reply wasn’t sent. Please try again in a moment.",
+    "move": "Move to {{time}}",
+    "confirmMove": "Move the get-together to {{time}}?",
+    "confirmMoveTell": "Move the get-together to {{time}}? The group chat will show the new time.",
+    "chatMoved": "New time: we’re meeting at {{time}}.",
+    "movedToast": "The get-together is now at {{time}}.",
+    "moveError": "Moving it didn’t work. Please try again in a moment.",
+    "loadError": "The wishes could not be loaded. Please reload the page."
   }
 }

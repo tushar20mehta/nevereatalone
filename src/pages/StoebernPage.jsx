@@ -12,7 +12,7 @@ import { useHome } from '../hooks/useHome'
 import { loadDetails, shareNeeds } from '../utils/account'
 import { distanceKm, distanceText } from '../utils/geo'
 import { DishImage, PhotoNote, dishOf } from '../components/Dish'
-import { parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
+import { parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE, isRestaurant, hostText } from '../utils/dinner'
 
 // Dev only: links from the example slips keep ?demo so the dinner page shows the example too.
 const DEMO_QUERY = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo') ? '?demo' : ''
@@ -208,7 +208,7 @@ export default function StoebernPage() {
           if (!DEMO_QUERY) await updateDoc(doc(db, 'dinners', dinnerId), { guests: arrayUnion(user.uid) })
           showToast(t('dinner.joinSuccess'), 'success')
         }
-        if (!DEMO_QUERY) loadDetails(user.uid).then((d) => shareNeeds(dinnerId, user.uid, d)).catch(() => {})
+        if (!DEMO_QUERY && !isRestaurant(currentDinner)) loadDetails(user.uid).then((d) => shareNeeds(dinnerId, user.uid, d)).catch(() => {})
       } catch (err) {
         showToast(t('dinner.joinError'), 'error')
       }
@@ -373,7 +373,7 @@ export default function StoebernPage() {
             {/* Active slip: one entry off the plan */}
             <article
               ref={cardRef}
-              className={`stoebern-card stoebern-card-active ${expanded ? 'stoebern-card-expanded' : ''}`}
+              className={`stoebern-card stoebern-card-active ${isRestaurant(currentDinner) ? 'slip-out ' : ''}${expanded ? 'stoebern-card-expanded' : ''}`}
               style={{
                 transform: expanded ? 'none' : getCardTransform(),
                 transition: dragState.active ? 'none' : 'transform 0.35s cubic-bezier(0.4, 0, 0.2, 1)'
@@ -420,8 +420,9 @@ export default function StoebernPage() {
                     {currentDinner.title}
                   </Link>
                 </h2>
+                {isRestaurant(currentDinner) && <p className="slip-place">{t('discover.inRestaurant', { name: currentDinner.restaurant })}</p>}
                 <p className="slip-host">
-                  {[t('discover.planAt', { name: currentDinner.hostName || t('common.anonymous') }), currentDinner.location, distanceText(t, distanceKm(home, currentDinner.geo))].filter(Boolean).join(' · ')}
+                  {[hostText(t, { ...currentDinner, hostName: currentDinner.hostName || t('common.anonymous') }), currentDinner.location, distanceText(t, distanceKm(home, currentDinner.geo))].filter(Boolean).join(' · ')}
                 </p>
                 {(slip.cuisine || currentDinner.description) && (
                   <p className="slip-desc">
@@ -476,7 +477,7 @@ export default function StoebernPage() {
             {confirmJoin === currentDinner.id ? (
               <div className="stoebern-confirm" role="group" aria-labelledby="stoebern-confirm-q">
                 <p id="stoebern-confirm-q" className="stoebern-confirm-q">
-                  {t(currentDinner.approvalRequired ? 'stoebern.confirmRequest' : 'stoebern.confirmJoin', { name: currentDinner.hostName || t('common.anonymous') })}
+                  {t(`stoebern.${currentDinner.approvalRequired ? 'confirmRequest' : 'confirmJoin'}${isRestaurant(currentDinner) ? 'Out' : ''}`, { name: currentDinner.hostName || t('common.anonymous') })}
                   <span>{[slip.weekday, slip.date, slip.time].filter(Boolean).join(' · ')}</span>
                 </p>
                 <div className="stoebern-actions">

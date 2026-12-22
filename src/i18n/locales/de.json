@@ -66,7 +66,7 @@
     "heroSubtitle": "Finde Abendessen in deiner Nähe oder lade andere zu dir ein. Niemand sollte alleine essen müssen.",
     "hostDinner": "Dinner hosten",
     "discoverDinner": "Dinner entdecken",
-    "searchPlaceholder": "Stadt oder Titel",
+    "searchPlaceholder": "Stadt, Titel oder Restaurant",
     "all": "Alle",
     "cuisinesTitle": "Entdecke Küchen",
     "cuisines": {
@@ -129,7 +129,16 @@
     "anyDistance": "Egal",
     "upTo": "bis {{km}} km",
     "veryClose": "unter 2 km entfernt",
-    "kmAway": "ca. {{km}} km entfernt"
+    "kmAway": "ca. {{km}} km entfernt",
+    "withHost": "mit {{name}}",
+    "inRestaurant": "Im Restaurant: {{name}}",
+    "colHostOut": "Mit wem",
+    "placeLabel": "Ort",
+    "places": {
+      "all": "Alle",
+      "home": "Zu Hause",
+      "restaurant": "Im Restaurant"
+    }
   },
   "host": {
     "title": "Dinner hosten",
@@ -153,7 +162,20 @@
     "submitting": "Wird erstellt …",
     "error": "Fehler beim Erstellen.",
     "onlyGuests": "Sehen nur bestätigte Gäste",
-    "onlyGuestsText": "Alle anderen sehen deinen Ort und eine ungefähre Entfernung."
+    "onlyGuestsText": "Alle anderen sehen deinen Ort und eine ungefähre Entfernung.",
+    "place": "Wo esst ihr?",
+    "places": {
+      "home": "Bei mir zu Hause",
+      "restaurant": "Im Restaurant"
+    },
+    "subtitleOut": "Schlag ein Restaurant und eine Uhrzeit vor. Andere melden sich dazu an.",
+    "dinnerTitlePlaceholderOut": "z.B. Pizza essen im Viertel",
+    "descriptionPlaceholderOut": "Warum gerade dort? Ist schon reserviert? Zahlt jeder selbst?",
+    "restaurant": "Name des Restaurants",
+    "restaurantPlaceholder": "z.B. Trattoria am Markt",
+    "venuePlaceholder": "z.B. Marktplatz 4",
+    "venueHint": "Name und Adresse des Restaurants sehen alle.",
+    "maxGuestsOut": "Plätze für andere"
   },
   "myDinners": {
     "title": "Meine Dinner",
@@ -192,7 +214,9 @@
     "saved": "Gemerkt",
     "noSaved": "Noch nichts gemerkt",
     "saveHint": "Tippe beim Stöbern auf „Merken“, dann liegt das Dinner hier.",
-    "forget": "Nicht mehr merken"
+    "forget": "Nicht mehr merken",
+    "wishCount_one": "{{count}} Wunsch offen",
+    "wishCount_other": "{{count}} Wünsche offen"
   },
   "dinner": {
     "past": "Vergangen",
@@ -251,7 +275,9 @@
     "ratingLabel_one": "{{count}} Stern",
     "ratingLabel_other": "{{count}} Sterne",
     "yellowIsYou": "Der gelbe Teller ist deiner.",
-    "cannotEat": "Verträgt nicht: {{list}}"
+    "cannotEat": "Verträgt nicht: {{list}}",
+    "youHostOut": "Du hast dieses Treffen vorgeschlagen.",
+    "showOnMap": "Auf der Karte ansehen"
   },
   "chat": {
     "title": "Gruppenchat",
@@ -339,7 +365,9 @@
     "confirmRequest": "Platz bei {{name}} anfragen?",
     "confirmYesJoin": "Ja, Platz nehmen",
     "confirmYesRequest": "Ja, anfragen",
-    "confirmNo": "Doch nicht"
+    "confirmNo": "Doch nicht",
+    "confirmJoinOut": "Platz am Tisch mit {{name}} nehmen?",
+    "confirmRequestOut": "Platz am Tisch mit {{name}} anfragen?"
   },
   "runningDinner": {
     "title": "Running Dinner",
@@ -443,10 +471,10 @@
     "section2Intro": "Wir erheben und verarbeiten folgende personenbezogene Daten:",
     "section2Item1": "<strong>Kontodaten:</strong> Name, E-Mail-Adresse (über Google-Authentifizierung)",
     "section2Item2": "<strong>Profilbild:</strong> Freiwillig hochgeladenes Foto, gespeichert als komprimierter Base64-String",
-    "section2Item3": "<strong>Standort:</strong> Stadt (für angemeldete Nutzer sichtbar) und freiwillig die Postleitzahl (nur für Sie sichtbar). Als Gastgeber Straße, Hausnummer und Postleitzahl Ihres Dinners, sichtbar nur für bestätigte Gäste; öffentlich ist ein auf etwa einen Kilometer gerundeter Punkt. Bei Running Dinners die Adresse Ihres Teams, sichtbar für die organisierende Person und die Teams, die bei Ihnen essen",
+    "section2Item3": "<strong>Standort:</strong> Stadt (für angemeldete Nutzer sichtbar) und freiwillig die Postleitzahl (nur für Sie sichtbar). Als Gastgeber Straße, Hausnummer und Postleitzahl Ihres Dinners, sichtbar nur für bestätigte Gäste; öffentlich ist ein auf etwa einen Kilometer gerundeter Punkt. Bei Treffen im Restaurant sind Name, Adresse und Kartenpunkt des Restaurants öffentlich. Bei Running Dinners die Adresse Ihres Teams, sichtbar für die organisierende Person und die Teams, die bei Ihnen essen",
     "section2Item4": "<strong>Gesundheitsdaten (Art. 9 DSGVO):</strong> Allergien und Unverträglichkeiten, nur wenn Sie sie freiwillig angeben. Sie sind nur für Sie sichtbar. Gastgeber, die Sie als Gast bestätigt haben, sehen sie nur, wenn Sie dem im Profil ausdrücklich zugestimmt haben",
     "section2Item5": "<strong>Präferenzen:</strong> Küchenpräferenzen, bevorzugte Gangart bei Running Dinner",
-    "section2Item6": "<strong>Nutzungsverhalten:</strong> Erstellte Dinner, Teilnahmen, Chat-Nachrichten, Swipe-Entscheidungen, Team-Anmeldungen",
+    "section2Item6": "<strong>Nutzungsverhalten:</strong> Erstellte Dinner, Teilnahmen, Chat-Nachrichten, Wünsche an Gastgeber (sichtbar nur für Sie und die angeschriebene Person), Swipe-Entscheidungen, Team-Anmeldungen",
     "section2Item7": "<strong>Technische Daten:</strong> IP-Adresse, Browser-Typ, Zugriffszeitpunkt (über Firebase-Infrastruktur)",
     "section3Title": "3. Rechtsgrundlagen",
     "section3Intro": "Die Verarbeitung Ihrer Daten erfolgt auf Grundlage folgender Rechtsgrundlagen:",
@@ -509,7 +537,7 @@
     "heroToday": "Heute kocht jemand für dich mit.",
     "heroSoon": "Bald kocht jemand für dich mit.",
     "heroOpen": "Setz dich dazu.",
-    "intro": "Gemeinsam essen, gemeinsam leben: Private Leute kochen zu Hause und decken für dich mit.",
+    "intro": "Gemeinsam essen, gemeinsam leben: Private Leute kochen zu Hause und decken für dich mit. Oder ihr trefft euch im Restaurant.",
     "introBlank": "Gemeinsam essen, gemeinsam leben: Hier laden private Leute zu sich nach Hause ein. Gerade steht noch kein Dinner an. Mach du den Anfang.",
     "seeDinners": "Dinner ansehen",
     "cookYourself": "Selbst kochen",
@@ -542,7 +570,9 @@
     "howBlank": "Du sagst, was es gibt, wann es losgeht und wie viele Stühle du hast. Wer mitessen will, meldet sich. Deine Adresse sehen nur deine Gäste.",
     "joinTitle": "Du isst lieber mit?",
     "joinText": "Schau bald wieder vorbei. Oder kommt zu zweit zum Running Dinner: drei Gänge in drei Küchen an einem Abend.",
-    "joinCta": "Running Dinner ansehen"
+    "joinCta": "Running Dinner ansehen",
+    "outText": "Lieber nicht zu Hause?",
+    "outCta": "Restaurant vorschlagen"
   },
   "film": {
     "label": "So funktioniert Never Eat Alone, in vier Kapiteln",
@@ -588,7 +618,7 @@
     "close": "Erklärung schließen",
     "idle": "Scroll weiter, ich erkläre dir, was du siehst.",
     "film": "Der Film zeigt in vier Kapiteln, wie ein Abend abläuft.",
-    "host": "Du kochst und lädst Leute zu dir nach Hause ein.",
+    "host": "Du kochst zu Hause oder schlägst ein Restaurant vor.",
     "login": "Mit Google anmelden. Das brauchst du zum Mitessen und Kochen.",
     "language": "Sprache wählen.",
     "discover": "Alle kommenden Dinner auf einen Blick.",
@@ -602,8 +632,8 @@
     "toDinner": "Öffnet das Dinner. Dort nimmst du Platz.",
     "cookThis": "Such dir eine Küche aus und lade dazu ein.",
     "dinner": "Ein Essen bei jemandem zu Hause. Der Titel öffnet alles Weitere.",
-    "map": "Zeigt auf der Karte, wo gekocht wird.",
-    "search": "Findet Dinner nach Stadt, Titel oder Küche.",
+    "map": "Zeigt auf der Karte, wo gegessen wird.",
+    "search": "Findet Dinner nach Stadt, Titel, Küche oder Restaurant.",
     "hostName": "Bei dieser Person zu Hause wird gegessen.",
     "address": "Die genaue Adresse sehen nur bestätigte Gäste.",
     "chat": "Hier schreiben alle, die mitessen.",
@@ -635,6 +665,50 @@
     "instagram": "Öffnet das Instagram-Profil.",
     "needs": "Nur du siehst das, damit du passend kochen kannst.",
     "onlyYou": "Das steht nicht in deinem Profil.",
-    "postcode": "Damit siehst du, wie weit ein Dinner ungefähr weg ist."
+    "postcode": "Damit siehst du, wie weit ein Dinner ungefähr weg ist.",
+    "hostNameOut": "Diese Person hat das Treffen vorgeschlagen und ist dabei.",
+    "addressOut": "Ein Restaurant ist öffentlich, darum sehen alle die Adresse.",
+    "dinnerOut": "Ein Treffen im Restaurant. Der Titel öffnet alles Weitere.",
+    "wish": "Hier schreibst du der Person, die das Treffen vorgeschlagen hat, auch bevor du zusagst.",
+    "wishes": "Wünsche an dich. Du kannst antworten oder die Uhrzeit übernehmen.",
+    "formPlace": "Koch zu Hause oder schlag ein Restaurant vor.",
+    "formVenue": "Das Restaurant sehen alle, die das Treffen ansehen.",
+    "formSeatsOut": "Wie viele Leute können dazukommen? Dich zählst du nicht mit."
+  },
+  "wish": {
+    "noSeat": "Dein Wunsch meldet dich noch nicht an.",
+    "ask": "Passt die Uhrzeit nicht, oder hast du eine Frage?",
+    "write": "Schreib {{name}}",
+    "title": "Dein Wunsch an {{name}}",
+    "onlyHost": "Das liest nur {{name}}.",
+    "time": "Andere Uhrzeit (optional)",
+    "text": "Nachricht (optional)",
+    "placeholder": "z.B. Ich komme erst um halb acht von der Arbeit.",
+    "send": "Wunsch schicken",
+    "sent": "Dein Wunsch ist bei {{name}}.",
+    "sendError": "Das hat nicht geklappt. Versuch es gleich noch mal.",
+    "yours": "Dein Wunsch an {{name}}",
+    "wantsTime": "Lieber um {{time}} Uhr",
+    "waiting": "{{name}} hat noch nicht geantwortet. Die Antwort steht dann hier.",
+    "moved": "Das Treffen ist jetzt um {{time}} Uhr.",
+    "replyFrom": "Antwort von {{name}}:",
+    "change": "Ändern",
+    "withdraw": "Zurückziehen",
+    "withdrawn": "Wunsch zurückgezogen.",
+    "listTitle": "Wünsche an dich",
+    "reply": "Antworten",
+    "changeReply": "Antwort ändern",
+    "replyTo": "Antwort an {{name}}",
+    "sendReply": "Antwort schicken",
+    "yourReply": "Deine Antwort:",
+    "answered": "Antwort geschickt.",
+    "answerError": "Die Antwort ging nicht raus. Versuch es gleich noch mal.",
+    "move": "Auf {{time}} Uhr verlegen",
+    "confirmMove": "Treffen auf {{time}} Uhr verlegen?",
+    "confirmMoveTell": "Treffen auf {{time}} Uhr verlegen? Im Gruppenchat steht dann die neue Uhrzeit.",
+    "chatMoved": "Neue Uhrzeit: Wir treffen uns um {{time}} Uhr.",
+    "movedToast": "Das Treffen ist jetzt um {{time}} Uhr.",
+    "moveError": "Verlegen hat nicht geklappt. Versuch es gleich noch mal.",
+    "loadError": "Die Wünsche konnten nicht geladen werden. Lade die Seite neu."
   }
 }

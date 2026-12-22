@@ -130,7 +130,7 @@ export default function RecommendedDinners({ dinners }) {
             <Link to={`/dinner/${dinner.id}`}>
               <span className="recommended-photo"><DishImage dish={dishOf(dinner)} alt="" sizes="(max-width: 900px) 70vw, 300px" /></span>
               <strong>{dinner.title}</strong>
-              <span>{[formatDinnerDate(dinner, i18n.language), dinner.location].filter(Boolean).join(', ')}</span>
+              <span>{[formatDinnerDate(dinner, i18n.language), dinner.restaurant, dinner.location].filter(Boolean).join(', ')}</span>
             </Link>
           </li>
         ))}

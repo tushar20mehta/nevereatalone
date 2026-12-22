@@ -29,6 +29,18 @@ export async function locatePostcode(postalCode, country = 'DE') {
   }
 }
 
+/** Where a restaurant is. Its address is public, so unlike a home it is not rounded. */
+export async function locateRestaurant(street, postalCode, country = 'DE') {
+  try {
+    const params = new URLSearchParams({ format: 'json', limit: '1', street: street.trim(), postalcode: postalCode.trim() })
+    if (/^[A-Za-z]{2}$/.test(country)) params.set('countrycodes', country.toLowerCase())
+    const [hit] = await (await fetch(`https://nominatim.openstreetmap.org/search?${params}`)).json()
+    const point = hit && [Number(hit.lat), Number(hit.lon)]
+    if (isPoint(point)) return point
+  } catch { /* the postcode has to do */ }
+  return locatePostcode(postalCode, country)
+}
+
 export function isPoint(p) {
   return Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
 }

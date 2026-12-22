@@ -8,6 +8,7 @@ import { ArrowLeft, Instagram } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import DinnerChat from '../components/DinnerChat'
+import { WishToHost, HostWishes } from '../components/Wishes'
 import { useHome } from '../hooks/useHome'
 import { loadDetails, shareNeeds } from '../utils/account'
 import { distanceKm, distanceText } from '../utils/geo'
@@ -15,7 +16,7 @@ import StarRating from '../components/StarRating'
 import Seats from '../components/Seats'
 import { DishStage, dishOf } from '../components/Dish'
 import { Loading, LoadError } from '../components/PageStatus'
-import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
+import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE, isRestaurant } from '../utils/dinner'
 
 // Dev only: /dinner/demo-1?demo[&as=guest|pending|approval|host|full|past] shows an
 // example dinner without touching the database. Stripped from production builds.
@@ -158,7 +159,7 @@ export default function DinnerDetail() {
   }, [dinner?.guests, dinner?.pendingGuests])
 
   useEffect(() => {
-    if (demo) { if (demo.role === 'host') import('../dev/demoDinners').then((m) => setNeeds(m.demoNeeds)); return undefined }
+    if (import.meta.env.DEV && demo) { if (demo.role === 'host') import('../dev/demoDinners').then((m) => setNeeds(m.demoNeeds)); return undefined }
     if (!user || !dinner || dinner.hostId !== user.uid || !dinner.guests?.length) return undefined
     let cancelled = false
     Promise.all(dinner.guests.map((uid) => getDoc(doc(db, 'dinners', id, 'needs', uid))
@@ -169,8 +170,9 @@ export default function DinnerDetail() {
   }, [dinner?.guests, dinner?.hostId, user?.uid])
 
   // The seat is taken either way; sharing what one cannot eat must never undo it.
+  // In a restaurant the host does not cook and has no need to know.
   const tellHost = async () => {
-    if (demo) return
+    if (demo || isRestaurant(dinner)) return
     try { await shareNeeds(id, user.uid, await loadDetails(user.uid)) } catch (e) { /* host asks at the table */ }
   }
 
@@ -302,6 +304,7 @@ export default function DinnerDetail() {
   const free = Math.max(0, max - guestCount)
   const isFull = guestCount >= dinner.maxGuests
   const past = isPastDinner(dinner)
+  const out = isRestaurant(dinner)
   const needsApproval = dinner.approvalRequired === true
   const avgRating = ratings.length > 0
     ? (ratings.reduce((sum, r) => sum + r.stars, 0) / ratings.length) : null
@@ -316,7 +319,7 @@ export default function DinnerDetail() {
   const time = dinnerTime(dinner)
   const cuisineKey = CUISINE_KEY_BY_VALUE[dinner.cuisine]
   const cuisine = cuisineKey ? t(`discover.cuisines.${cuisineKey}`) : dinner.cuisine
-  const street = (isHost || isGuest) ? (privateStreet || dinner.address) : ''
+  const street = !out && (isHost || isGuest) ? (privateStreet || dinner.address) : ''
 
   const person = (uid, profiles) => {
     const p = profiles[uid] || {}
@@ -335,7 +338,7 @@ export default function DinnerDetail() {
   return (
     <div className="spread spread-detail">
       <div className="spread-left"><DishStage dishes={[]} active={dishOf(dinner)} /></div>
-      <div className="spread-right zettel">
+      <div className={`spread-right zettel${out ? ' zettel-out' : ''}`}>
       <button type="button" className="zettel-back sweep" onClick={goBack}>
         <ArrowLeft size={18} aria-hidden="true" /> {t('common.back')}
       </button>
@@ -382,7 +385,7 @@ export default function DinnerDetail() {
         {!past && (
           <div className="zettel-action">
             {isHost ? (
-              <p className="zettel-pen">{t('dinner.youHost')}</p>
+              <p className="zettel-pen">{t(out ? 'dinner.youHostOut' : 'dinner.youHost')}</p>
             ) : isGuest ? (
               <button className="btn btn-outline" data-guide="leave" onClick={handleLeave} disabled={joining}>
                 {joining ? t('dinner.processing') : t('dinner.leave')}
@@ -412,6 +415,9 @@ export default function DinnerDetail() {
         )}
       </section>
 
+      {out && !past && !isHost && <WishToHost dinner={dinner} demo={demo} onLogin={() => setShowLogin(true)} />}
+      {out && !past && isHost && <HostWishes dinner={dinner} demo={demo} onMoved={(time) => setDinner((prev) => ({ ...prev, time }))} />}
+
       <dl className="zettel-facts">
         {(cuisine || dinner.description) && (
           <div className="zettel-fact">
@@ -423,7 +429,7 @@ export default function DinnerDetail() {
           </div>
         )}
         <div className="zettel-fact">
-          <dt>{t('discover.colHost')}</dt>
+          <dt>{t(out ? 'discover.colHostOut' : 'discover.colHost')}</dt>
           <dd>
             <Link to={`/profile/${dinner.hostId}`} className="zettel-host sweep">{dinner.hostName}</Link>
             {hostProfile?.instagram && (
@@ -442,13 +448,20 @@ export default function DinnerDetail() {
           <div className="zettel-fact">
             <dt>{t('dinner.where')}</dt>
             <dd>
+              {out && <span className="zettel-restaurant">{dinner.restaurant}</span>}
+              {out && <span className="zettel-street">{dinner.restaurantAddress}</span>}
               {dinner.location && <span className="zettel-place">{[dinner.location, !isHost && distanceText(t, distanceKm(home, dinner.geo))].filter(Boolean).join(', ')}</span>}
               {/* Street address is only visible to the host or confirmed guests.
                   `privateStreet` comes from the /private/location subcollection.
                   `dinner.address` is the legacy field on older dinners and is
                   shown with the same host/guest gate for backward compatibility. */}
               {street && <span className="zettel-street">{street}</span>}
-              {!isHost && !isGuest && !past && <span className="zettel-hint">{t('dinner.addressHint')}</span>}
+              {out && (
+                <a className="text-link" target="_blank" rel="noopener noreferrer" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(`${dinner.restaurantAddress} ${dinner.location}`)}`}>
+                  {t('dinner.showOnMap')}
+                </a>
+              )}
+              {!out && !isHost && !isGuest && !past && <span className="zettel-hint">{t('dinner.addressHint')}</span>}
             </dd>
           </div>
         )}
@@ -484,7 +497,7 @@ export default function DinnerDetail() {
               {(dinner.guests || []).map(uid => (
                 <li key={uid} className="zettel-row">
                   <span className="zettel-person">{person(uid, guestProfiles)}</span>
-                  {needs[uid]?.length > 0 && <span className="guest-needs">{t('dinner.cannotEat', { list: needs[uid].join(', ') })}</span>}
+                  {!out && needs[uid]?.length > 0 && <span className="guest-needs">{t('dinner.cannotEat', { list: needs[uid].join(', ') })}</span>}
                 </li>
               ))}
             </ul>

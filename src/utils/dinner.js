@@ -159,3 +159,14 @@ export function dinnerTime(dinner) {
   const m = String(dinner?.time ?? '').trim().match(/^(\d{1,2}):(\d{2})/)
   return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''
 }
+
+/** A dinner in a restaurant; everything without a kind is at the host's home. */
+export function isRestaurant(dinner) {
+  return dinner?.kind === 'restaurant'
+}
+
+/** "bei Lena" at home, "mit Lena" in a restaurant. */
+export function hostText(t, dinner) {
+  if (!dinner?.hostName) return ''
+  return t(isRestaurant(dinner) ? 'discover.withHost' : 'discover.planAt', { name: dinner.hostName })
+}

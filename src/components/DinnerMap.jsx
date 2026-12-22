@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { parseDinnerDate } from '../utils/dinner'
+import { parseDinnerDate, isRestaurant } from '../utils/dinner'
 
 export default function DinnerMap({ dinners = [], onDinnerClick }) {
   const mapRef = useRef(null)
@@ -119,7 +119,8 @@ export default function DinnerMap({ dinners = [], onDinnerClick }) {
     // Dinners at the same place share one mark (and one lookup).
     const places = new Map()
     dinners.forEach((dinner) => {
-      const location = (dinner.location || dinner.address || '').trim()
+      // A restaurant is its own place, not just its part of town.
+      const location = (isRestaurant(dinner) ? `${dinner.restaurant}, ${dinner.restaurantAddress}` : dinner.location || dinner.address || '').trim()
       if (!location) return
       const key = location.toLowerCase()
       if (!places.has(key)) places.set(key, { location, dinners: [], geo: dinner.geo })

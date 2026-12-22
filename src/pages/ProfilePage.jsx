@@ -9,8 +9,9 @@ import { useToast } from '../context/ToastContext'
 import LoginGate from '../components/LoginGate'
 import { useTranslation } from 'react-i18next'
 import { DishImage, DishStage, dishOf } from '../components/Dish'
-import { CUISINE_KEY_BY_VALUE, CUISINE_VALUES, isPastDinner, parseDinnerDate, formatDinnerDate } from '../utils/dinner'
+import { CUISINE_KEY_BY_VALUE, CUISINE_VALUES, isPastDinner, parseDinnerDate, formatDinnerDate, isRestaurant } from '../utils/dinner'
 import { COUNTRY_CODES } from '../utils/countries'
+import { removeDinner, withdrawAllWishes } from '../utils/wishes'
 import { PRIVATE_FIELDS, ensureAccount, loadDetails, saveProfile, shareNeeds } from '../utils/account'
 import { locatePostcode } from '../utils/geo'
 import { Loading, LoadError } from '../components/PageStatus'
@@ -200,7 +201,7 @@ export default function ProfilePage() {
 
       // Hosts of the dinners ahead get the new answer, or lose the old one.
       const joined = await getDocs(query(collection(db, 'dinners'), where('guests', 'array-contains', user.uid)))
-      await Promise.all(joined.docs.filter((d) => !isPastDinner(d.data())).map((d) => shareNeeds(d.id, user.uid, nextDetails).catch(() => {})))
+      await Promise.all(joined.docs.filter((d) => !isPastDinner(d.data()) && !isRestaurant(d.data())).map((d) => shareNeeds(d.id, user.uid, nextDetails).catch(() => {})))
 
       setEditing(false)
       showToast(postalCode && !nextDetails.geo ? t('profile.savedNoPlace') : t('profile.profileSaved'), 'success')
@@ -220,8 +221,9 @@ export default function ProfilePage() {
       // 1. Delete all dinners hosted by this user
       const hostedSnap = await getDocs(query(collection(db, 'dinners'), where('hostId', '==', uid)))
       for (const d of hostedSnap.docs) {
-        await deleteDoc(d.ref)
+        await removeDinner({ id: d.id, ...d.data() })
       }
+      await withdrawAllWishes(uid)
 
       // 2. Remove user from guest arrays of all dinners they joined
       const guestSnap = await getDocs(query(collection(db, 'dinners'), where('guests', 'array-contains', uid)))

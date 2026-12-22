@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import { DishStage, DISH_KEYS } from '../components/Dish'
 import { CUISINE_VALUES } from '../utils/dinner'
-import { locatePostcode } from '../utils/geo'
+import { locatePostcode, locateRestaurant } from '../utils/geo'
 import { loadDetails } from '../utils/account'
 
 const CUISINES = ['Italienisch','Asiatisch','Deutsch','Mexikanisch','Indisch','Mediterran','Vegetarisch']
@@ -33,6 +33,9 @@ export default function Hosten() {
   const startCuisine = DISH_KEYS.includes(wantedCuisine) ? CUISINE_VALUES[wantedCuisine] : ''
   const [form, setForm] = useState({
     title:'', description:'', date: startDate, time:'19:00',
+    // The restaurant has its own fields, so a home address typed before never becomes public.
+    kind: searchParams.get('place') === 'restaurant' ? 'restaurant' : 'home',
+    restaurant:'', venueStreet:'', venuePostalCode:'',
     location:'', address:'', postalCode:'', cuisine: startCuisine, maxGuests:4,
     approvalRequired: false
   })
@@ -46,6 +49,8 @@ export default function Hosten() {
       if (d.postalCode) setForm((prev) => (prev.postalCode ? prev : { ...prev, postalCode: d.postalCode }))
     }).catch(() => {})
   }, [user])
+
+  const out = form.kind === 'restaurant'
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -63,11 +68,13 @@ export default function Hosten() {
       // The sensitive street/number is never stored in the public dinner
       // document. It's written to the /private/location subcollection below
       // and gated by Firestore rules (host + approved guests only).
-      const { address, postalCode, ...publicFields } = form
-      // Public is only a point rounded to about a kilometre, for distances and the map.
-      const geo = await locatePostcode(postalCode, country)
+      const { address, postalCode, kind, restaurant, venueStreet, venuePostalCode, ...publicFields } = form
+      // Of a home, only a point rounded to about a kilometre is public, for distances and the map.
+      const geo = out ? await locateRestaurant(venueStreet, venuePostalCode, country) : await locatePostcode(postalCode, country)
       const dinnerRef = await addDoc(collection(db, 'dinners'), {
         ...publicFields,
+        kind,
+        ...(out && { restaurant: restaurant.trim(), restaurantAddress: `${venueStreet.trim()}, ${venuePostalCode.trim()}` }),
         ...(geo && { geo }),
         maxGuests: Number(form.maxGuests),
         hostId: user.uid,
@@ -79,7 +86,7 @@ export default function Hosten() {
       })
 
       // Without its address a dinner is no use to anyone, so it does not stay behind.
-      try {
+      if (!out) try {
         await setDoc(doc(db, 'dinners', dinnerRef.id, 'private', 'location'), { street: address.trim(), postalCode: postalCode.trim() })
       } catch (err) {
         await deleteDoc(dinnerRef).catch(() => {})
@@ -100,19 +107,31 @@ export default function Hosten() {
   return (
     <div className="spread spread-form">
       <div className="spread-left"><DishStage dishes={DISH_KEYS} active={dish} caption={t(`home.dishes.${dish}`)} /></div>
-      <div className="spread-right create-page">
+      <div className={`spread-right create-page${out ? ' create-out' : ''}`}>
       <h1>{t('host.title')}</h1>
-      <p>{t('host.subtitle')}</p>
+      <p>{t(out ? 'host.subtitleOut' : 'host.subtitle')}</p>
 
       <form onSubmit={handleSubmit}>
+        <fieldset className="form-group place-pick">
+          <legend className="form-label">{t('host.place')}</legend>
+          <div className="picks">
+            {['home', 'restaurant'].map((kind) => (
+              <label key={kind} className="pick">
+                <input type="radio" name="kind" value={kind} checked={form.kind === kind} onChange={handleChange} />
+                <span>{t(`host.places.${kind}`)}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="form-group">
           <label className="form-label" htmlFor="host-title">{t('host.dinnerTitle')} <span className="required">*</span></label>
-          <input className="form-input" type="text" id="host-title" name="title" placeholder={t('host.dinnerTitlePlaceholder')} value={form.title} onChange={handleChange} required/>
+          <input className="form-input" type="text" id="host-title" name="title" placeholder={t(out ? 'host.dinnerTitlePlaceholderOut' : 'host.dinnerTitlePlaceholder')} value={form.title} onChange={handleChange} required/>
         </div>
 
         <div className="form-group">
           <label className="form-label" htmlFor="host-description">{t('host.description')}</label>
-          <textarea className="form-textarea" id="host-description" name="description" placeholder={t('host.descriptionPlaceholder')} value={form.description} onChange={handleChange}/>
+          <textarea className="form-textarea" id="host-description" name="description" placeholder={t(out ? 'host.descriptionPlaceholderOut' : 'host.descriptionPlaceholder')} value={form.description} onChange={handleChange}/>
         </div>
 
         <div className="form-row">
@@ -131,6 +150,25 @@ export default function Hosten() {
           <input className="form-input" type="text" id="host-location" name="location" placeholder={t('host.locationPlaceholder')} value={form.location} onChange={handleChange} maxLength={200} required/>
         </div>
 
+        {out ? (
+          <>
+            <div className="form-group">
+              <label className="form-label" htmlFor="host-restaurant">{t('host.restaurant')} <span className="required">*</span></label>
+              <input className="form-input" type="text" id="host-restaurant" name="restaurant" autoComplete="off" placeholder={t('host.restaurantPlaceholder')} value={form.restaurant} onChange={handleChange} maxLength={120} pattern=".*\S.*" aria-describedby="host-venue-hint" required/>
+            </div>
+            <div className="form-row form-row-street">
+              <div className="form-group">
+                <label className="form-label" htmlFor="host-venue-street">{t('host.address')} <span className="required">*</span></label>
+                <input className="form-input" type="text" id="host-venue-street" name="venueStreet" autoComplete="off" placeholder={t('host.venuePlaceholder')} value={form.venueStreet} onChange={handleChange} maxLength={200} pattern=".*\S.*" required/>
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="host-venue-plz">{t('profile.postalCode')} <span className="required">*</span></label>
+                <input className="form-input" type="text" id="host-venue-plz" name="venuePostalCode" inputMode="numeric" autoComplete="off" placeholder={t('profile.postalCodePlaceholder')} value={form.venuePostalCode} onChange={handleChange} minLength={3} maxLength={10} required/>
+              </div>
+            </div>
+            <small className="form-hint venue-hint" id="host-venue-hint">{t('host.venueHint')}</small>
+          </>
+        ) : (
         <section className="only-you" aria-labelledby="host-private">
           <h2 id="host-private">{t('host.onlyGuests')}</h2>
           <p>{t('host.onlyGuestsText')}</p>
@@ -145,6 +183,7 @@ export default function Hosten() {
             </div>
           </div>
         </section>
+        )}
 
         <div className="form-row">
           <div className="form-group">
@@ -155,7 +194,7 @@ export default function Hosten() {
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="host-max-guests">{t('host.maxGuests')} <span className="required">*</span></label>
+            <label className="form-label" htmlFor="host-max-guests">{t(out ? 'host.maxGuestsOut' : 'host.maxGuests')} <span className="required">*</span></label>
             <input className="form-input" type="number" id="host-max-guests" name="maxGuests" min="1" max="20" value={form.maxGuests} onChange={handleChange} required/>
           </div>
         </div>

@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
-import { collection, query, where, orderBy, onSnapshot, doc, getDoc, deleteDoc, updateDoc, arrayRemove } from 'firebase/firestore'
+import { collection, query, where, orderBy, onSnapshot, doc, getDoc, updateDoc, arrayRemove, getDocs } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { Plus, UtensilsCrossed, Trash2, X, ChevronDown, ChevronUp, Clock } from 'lucide-react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import LoginGate from '../components/LoginGate'
-import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
+import { isPastDinner, parseDinnerDate, dinnerTime, isRestaurant, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
+import { removeDinner, isOpenWish } from '../utils/wishes'
 import Seats from '../components/Seats'
 import { DishImage, dishOf } from '../components/Dish'
 import { Loading, LoadError } from '../components/PageStatus'
@@ -26,6 +27,7 @@ export default function MeineDinner() {
   const [deleting, setDeleting] = useState(null)
   const [deletingPast, setDeletingPast] = useState(false)
   const [guestNames, setGuestNames] = useState({})
+  const [openWishes, setOpenWishes] = useState({})
   const isDemo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')
 
   // Names for the guest list of the dinner that is open, so a host never removes "Gast 2".
@@ -65,6 +67,7 @@ export default function MeineDinner() {
         const all = m.demoDinners()
         setHostedDinners([
           { ...all[1], hostId: user.uid, pendingGuests: ['p1', 'p2'] },
+          { ...all.find((d) => d.kind), hostId: user.uid },
           { ...m.demoDinner('demo-3', 'past'), hostId: user.uid },
         ])
         setJoinedDinners([{ ...all[0], guests: [...all[0].guests, user.uid] }])
@@ -104,11 +107,24 @@ export default function MeineDinner() {
     return () => { cancelled = true; unsubHosted(); unsubJoined() }
   }, [user])
 
+  // Nobody is notified by mail, so open wishes have to show up here.
+  useEffect(() => {
+    const ahead = hostedDinners.filter((d) => isRestaurant(d) && !isPastDinner(d))
+    if (ahead.length === 0) return undefined
+    if (import.meta.env.DEV && isDemo) { setOpenWishes(Object.fromEntries(ahead.map((d) => [d.id, 1]))); return undefined }
+    let cancelled = false
+    Promise.all(ahead.map((d) => getDocs(collection(db, 'dinners', d.id, 'wishes'))
+      .then((snap) => [d.id, snap.docs.filter((w) => isOpenWish(w.data(), d)).length])
+      .catch(() => [d.id, 0])))
+      .then((all) => { if (!cancelled) setOpenWishes(Object.fromEntries(all)) })
+    return () => { cancelled = true }
+  }, [hostedDinners])
+
   const handleDelete = async (dinnerId) => {
     if (!window.confirm(t('myDinners.confirmDelete'))) return
     setDeleting(dinnerId)
     try {
-      await deleteDoc(doc(db, 'dinners', dinnerId))
+      await removeDinner(hostedDinners.find((d) => d.id === dinnerId) || { id: dinnerId })
     } catch (err) {
       alert(t('myDinners.deleteError'))
     }
@@ -121,7 +137,7 @@ export default function MeineDinner() {
     if (!window.confirm(t('myDinners.confirmDeleteAll', { count: past.length }))) return
     setDeletingPast(true)
     try {
-      await Promise.all(past.map((d) => deleteDoc(doc(db, 'dinners', d.id))))
+      await Promise.all(past.map((d) => removeDinner(d)))
     } catch (err) {
       alert(t('myDinners.deletePartialError'))
     }
@@ -178,11 +194,16 @@ export default function MeineDinner() {
         <div className="rd-row-what">
           <Link to={`/dinner/${dinner.id}`} className="rd-row-title sweep">{dinner.title}</Link>
           <p className="rd-row-meta">
-            {[dinnerTime(dinner) && t('dinner.timeAt', { time: dinnerTime(dinner) }), dinner.location, CUISINE_KEY_BY_VALUE[dinner.cuisine] ? t(`discover.cuisines.${CUISINE_KEY_BY_VALUE[dinner.cuisine]}`) : dinner.cuisine].filter(Boolean).join(' · ')}
+            {[dinnerTime(dinner) && t('dinner.timeAt', { time: dinnerTime(dinner) }), dinner.restaurant, dinner.location, CUISINE_KEY_BY_VALUE[dinner.cuisine] ? t(`discover.cuisines.${CUISINE_KEY_BY_VALUE[dinner.cuisine]}`) : dinner.cuisine].filter(Boolean).join(' · ')}
           </p>
           {tab === 'hosted' && !isPast && pending > 0 && (
             <Link to={`/dinner/${dinner.id}`} className="my-row-pending">
               <mark>{t('myDinners.pendingCount', { count: pending })}</mark>
+            </Link>
+          )}
+          {tab === 'hosted' && !isPast && openWishes[dinner.id] > 0 && (
+            <Link to={`/dinner/${dinner.id}`} className="my-row-pending">
+              <mark>{t('myDinners.wishCount', { count: openWishes[dinner.id] })}</mark>
             </Link>
           )}
         </div>

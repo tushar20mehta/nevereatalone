@@ -103,6 +103,20 @@ service cloud.firestore {
       }
     }
 
+    // A dinner is at the host's home, or (kind: 'restaurant') in a restaurant whose
+    // name and address are public. A dinner at home never carries an address in public.
+    function isRestaurant(data) {
+      return data.get('kind', 'home') == 'restaurant';
+    }
+
+    function validPlace(d) {
+      return d.get('kind', 'home') in ['home', 'restaurant']
+        && (isRestaurant(d)
+          ? isValidString(d.get('restaurant', null), 120) && d.restaurant.size() > 0
+            && isValidString(d.get('restaurantAddress', null), 250) && d.restaurantAddress.size() > 0
+          : !d.keys().hasAny(['restaurant', 'restaurantAddress']));
+    }
+
     // ---------- Dinners ----------
     match /dinners/{dinnerId} {
       // Public read (discovery pages are open)
@@ -114,6 +128,7 @@ service cloud.firestore {
         && isValidString(request.resource.data.description, 2000)
         && isValidString(request.resource.data.location, 200)
         && !request.resource.data.keys().hasAny(['address', 'postalCode', 'street'])
+        && validPlace(request.resource.data)
         && request.resource.data.date is string
         && request.resource.data.maxGuests is number
         && request.resource.data.maxGuests > 0
@@ -127,6 +142,8 @@ service cloud.firestore {
           request.auth.uid == resource.data.hostId
           && request.resource.data.hostId == resource.data.hostId
           && writesNone(['address', 'postalCode', 'street'])
+          && request.resource.data.get('kind', 'home') == resource.data.get('kind', 'home')
+          && validPlace(request.resource.data)
           && isOptionalString(request.resource.data, 'title', 100)
           && isOptionalString(request.resource.data, 'description', 2000)
           && isOptionalString(request.resource.data, 'location', 200)
@@ -168,6 +185,26 @@ service cloud.firestore {
           && request.resource.data.allergies is list
           && request.resource.data.allergies.size() <= 20;
         allow delete: if isOwner(guestId) || isHostOf(dinnerId);
+      }
+
+      // Restaurant only: one wish per person to the host (another time, a question),
+      // possible before taking a seat. Only its author and the host can read it.
+      match /wishes/{authorId} {
+        allow read: if isOwner(authorId) || isHostOf(dinnerId);
+        allow create, update: if isOwner(authorId)
+          && !isHostOf(dinnerId)
+          && isRestaurant(dinner(dinnerId))
+          && request.resource.data.keys().hasOnly(['time', 'text', 'createdAt'])
+          && request.resource.data.createdAt == request.time
+          && isValidString(request.resource.data.text, 300)
+          && request.resource.data.time is string
+          && request.resource.data.time.matches('^(([01][0-9]|2[0-3]):[0-5][0-9])?$')
+          && request.resource.data.time.size() + request.resource.data.text.size() > 0;
+        // The host answers, and changes nothing else.
+        allow update: if isHostOf(dinnerId)
+          && onlyChanged(['reply'])
+          && isValidString(request.resource.data.reply, 300);
+        allow delete: if isOwner(authorId) || isHostOf(dinnerId);
       }
 
       // Chat: only the people at this table.

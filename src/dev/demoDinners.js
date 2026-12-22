@@ -14,6 +14,7 @@ export const demoDinners = (today = new Date()) => { base = today; return [
   { id: 'demo-1', geo: [52.499, 13.403], title: 'Pasta-Abend bei mir (Beispiel)', cuisine: 'Italienisch', description: 'Selbstgemachte Tagliatelle, bring gern Wein mit', date: inDays(0), time: '23:59', location: 'Berlin Kreuzberg', hostName: 'Lena', maxGuests: 5, guests: ['a', 'b', 'c'] },
   { id: 'demo-2', geo: [52.481, 13.435], title: 'Curry für alle (Beispiel)', cuisine: 'Indisch', description: 'Vegetarisch und mittelscharf, mit Reis, Raita und selbst gebackenem Naan. Wer mag, bringt ein Chutney oder etwas Süßes für danach mit.', date: inDays(2), time: '18:30', location: 'Berlin Neukölln', hostName: 'Arjun', maxGuests: 6, guests: ['a', 'b'] },
   { id: 'demo-3', geo: [52.539, 13.424], title: 'Ramen selbst gemacht (Beispiel)', cuisine: 'Asiatisch', description: 'Brühe kocht seit dem Morgen', date: inDays(2), time: '20:00', location: 'Berlin Prenzlauer Berg', hostName: 'Kenji', maxGuests: 4, guests: ['a'], approvalRequired: true },
+  { id: 'demo-8', kind: 'restaurant', restaurant: 'Trattoria Beispiel', restaurantAddress: 'Beispielallee 7, 10437', geo: [52.541, 13.411], title: 'Pizza im Kiez (Beispiel)', cuisine: 'Italienisch', description: 'Tisch ist reserviert, jeder zahlt selbst.', date: inDays(2), time: '19:00', location: 'Berlin Prenzlauer Berg', hostName: 'Noor', maxGuests: 5, guests: ['a', 'b'] },
   { id: 'demo-4', geo: [52.55, 13.359], title: 'Käsespätzle & Salat (Beispiel)', cuisine: 'Deutsch', description: 'Nachtisch darf mitgebracht werden', date: inDays(3), time: '19:30', location: 'Berlin Wedding', hostName: 'Mareike', maxGuests: 4, guests: ['a', 'b', 'c', 'd'] },
   { id: 'demo-5', geo: [53.551, 9.935], title: 'Großes Mezze-Buffet für die ganze Nachbarschaft (Beispiel)', cuisine: 'Mediterran', description: 'Hummus, Baba Ganoush, Falafel, Tabouleh und frisches Fladenbrot aus dem Ofen', date: inDays(5), time: '18:00', location: 'Hamburg Altona', hostName: 'Yasemin', maxGuests: 12, guests: ['a', 'b', 'c', 'd', 'e'] },
   { id: 'demo-7', geo: [53.5510, 9.9350], title: 'Frühstück am Sonntag (Beispiel)', cuisine: 'Deutsch', description: 'Brötchen, Eier, Kaffee', date: inDays(6), time: '10:30', location: 'Hamburg Altona', hostName: 'Yasemin', maxGuests: 6, guests: ['a'] },
@@ -97,3 +98,7 @@ export function demoEvent(id, role) {
 
 export const demoDetails = { postalCode: '13353', country: 'DE', geo: [52.54, 13.36], allergies: ['Haselnüsse'], shareAllergies: true }
 export const demoNeeds = { a: ['Laktose', 'Erdnüsse'] }
+export const demoWishes = [
+  { uid: 'p1', time: '20:00', text: 'Ich arbeite bis halb acht. Ginge es auch etwas später?', reply: '' },
+  { uid: 'p2', time: '', text: 'Gibt es dort auch etwas Veganes?', reply: 'Ja, zwei Pizzen und mehrere Vorspeisen.' },
+]

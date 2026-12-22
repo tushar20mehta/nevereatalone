@@ -14,7 +14,7 @@ import { LoadError } from '../components/PageStatus'
 import { useAuth } from '../context/AuthContext'
 import { useHome } from '../hooks/useHome'
 import { distanceKm, distanceText } from '../utils/geo'
-import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_VALUES, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
+import { isPastDinner, parseDinnerDate, dinnerTime, isRestaurant, hostText, CUISINE_VALUES, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
 
 const CUISINE_KEYS = ['all', 'italian', 'asian', 'german', 'mexican', 'indian', 'mediterranean', 'vegetarian']
 // Dev only: links from the example dinners keep ?demo so the detail page shows the example too.
@@ -42,6 +42,7 @@ export default function Entdecken() {
   const [viewMode, setViewMode] = useState('list')
   const { home, postalCode, setPostalCode } = useHome()
   const [radius, setRadius] = useState('')
+  const [place, setPlace] = useState('all')
   // The line on the right whose dish lies on the left; null shows the opening dish.
   const [activeLine, setActiveLine] = useState(null)
   const [patience, setPatience] = useState(false)
@@ -74,15 +75,16 @@ export default function Entdecken() {
     .map((dinner) => ({ dinner, when: parseDinnerDate(dinner) }))
     .sort((a, b) => (a.when ? a.when.getTime() : Infinity) - (b.when ? b.when.getTime() : Infinity)), [dinners])
 
-  const filtering = activeCuisine !== 'all' || searchTerm.trim() !== '' || (home && radius)
+  const filtering = activeCuisine !== 'all' || place !== 'all' || searchTerm.trim() !== '' || (home && radius)
   const lines = useMemo(() => {
     const term = searchTerm.trim().toLowerCase()
     return upcoming.filter(({ dinner: d }) => (
+      (place === 'all' || (place === 'restaurant') === isRestaurant(d)) &&
       (activeCuisine === 'all' || d.cuisine === CUISINE_VALUES[activeCuisine]) &&
-      (!term || d.title?.toLowerCase().includes(term) || d.location?.toLowerCase().includes(term)) &&
+      (!term || d.title?.toLowerCase().includes(term) || d.location?.toLowerCase().includes(term) || d.restaurant?.toLowerCase().includes(term)) &&
       (!home || !radius || (distanceKm(home, d.geo) ?? Infinity) <= Number(radius))
     ))
-  }, [upcoming, activeCuisine, searchTerm, home, radius])
+  }, [upcoming, activeCuisine, place, searchTerm, home, radius])
 
   const settled = !loading || patience
   const blank = !loading && !loadError && upcoming.length === 0
@@ -124,9 +126,11 @@ export default function Entdecken() {
     ? (shownLine || lines[0]).dinner.title
     : DISH_KEYS.includes(activeDish) ? t(`home.dishes.${activeDish}`) : ''
 
-  const heading = upcoming.some((u) => u.when && u.when.toDateString() === todayKey)
+  // Only a dinner at home means that someone cooks.
+  const cooked = upcoming.filter((u) => !isRestaurant(u.dinner))
+  const heading = cooked.some((u) => u.when && u.when.toDateString() === todayKey)
     ? t('home.heroToday')
-    : upcoming.length > 0 ? t('home.heroSoon') : blank ? t('home.heroBlank') : t('home.heroOpen')
+    : cooked.length > 0 ? t('home.heroSoon') : upcoming.length > 0 ? t('home.heroOpen') : blank ? t('home.heroBlank') : t('home.heroOpen')
 
   const renderDinner = ({ dinner, when }, i) => {
     const max = Number(dinner.maxGuests) || 0
@@ -143,7 +147,7 @@ export default function Entdecken() {
     const time = dinnerTime(dinner)
     const to = `/dinner/${dinner.id}${DEMO_QUERY}`
     return (
-      <li key={dinner.id} className={`line${activeLine === i ? ' is-active' : ''}`} onMouseEnter={() => setActiveLine(i)} onFocus={() => setActiveLine(i)}>
+      <li key={dinner.id} className={`line${isRestaurant(dinner) ? ' line-out' : ''}${activeLine === i ? ' is-active' : ''}`} onMouseEnter={() => setActiveLine(i)} onFocus={() => setActiveLine(i)}>
         <Link to={to} className="line-photo" tabIndex={-1} aria-hidden="true"><DishImage dish={dishOf(dinner)} sizes="(max-width: 600px) 100vw, 45vw" alt="" /><PhotoNote dish={dishOf(dinner)} /></Link>
         <p className="line-when">
           <strong>{dayOf(when)}</strong>
@@ -152,7 +156,8 @@ export default function Entdecken() {
         </p>
         <div className="line-what">
           <h4><Link to={to}>{dinner.title}</Link></h4>
-          <p className="line-host">{[dinner.hostName && t('discover.planAt', { name: dinner.hostName }), dinner.location, distanceText(t, distanceKm(home, dinner.geo))].filter(Boolean).join(', ')}</p>
+          {isRestaurant(dinner) && <p className="line-place">{t('discover.inRestaurant', { name: dinner.restaurant })}</p>}
+          <p className="line-host">{[hostText(t, dinner), dinner.location, distanceText(t, distanceKm(home, dinner.geo))].filter(Boolean).join(', ')}</p>
           {(cuisine || dinner.description) && <p className="line-desc">{[cuisine, dinner.description].filter(Boolean).join('. ')}</p>}
           <div className="line-foot">
             {max > 0 && (
@@ -200,9 +205,15 @@ export default function Entdecken() {
 
             {upcoming.length > 0 && (
               <div className="tools">
-                <label className="tool">
+                <label className="tool tool-wide">
                   <span>{t('discover.searchLabel')}</span>
                   <input type="search" placeholder={t('discover.searchPlaceholder')} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                </label>
+                <label className="tool">
+                  <span>{t('discover.placeLabel')}</span>
+                  <select value={place} onChange={(e) => setPlace(e.target.value)}>
+                    {['all', 'home', 'restaurant'].map((key) => <option key={key} value={key}>{t(`discover.places.${key}`)}</option>)}
+                  </select>
                 </label>
                 <label className="tool">
                   <span>{t('discover.cuisineLabel')}</span>
@@ -250,7 +261,7 @@ export default function Entdecken() {
             ) : lines.length === 0 ? (
               <p className="lines-none">
                 {t('home.noMatch')}{' '}
-                {filtering && <button type="button" className="text-link" onClick={() => { setSearchTerm(''); setActiveCuisine('all'); setRadius('') }}>{t('discover.resetFilters')}</button>}
+                {filtering && <button type="button" className="text-link" onClick={() => { setSearchTerm(''); setActiveCuisine('all'); setPlace('all'); setRadius('') }}>{t('discover.resetFilters')}</button>}
               </p>
             ) : (
               <ol className="lines" ref={linesRef}>{lines.map(renderDinner)}</ol>
@@ -271,6 +282,7 @@ export default function Entdecken() {
           {blank
             ? <Link to="/running-dinner" className="btn btn-large btn-light">{t('home.joinCta')}</Link>
             : <Link to="/create" className="btn btn-large btn-light">{t('discover.hostDinner')}</Link>}
+          <p className="invite-out">{t('home.outText')} <Link to="/create?place=restaurant" className="text-link">{t('home.outCta')}</Link></p>
         </div>
         <div className="invite-photo">
           {blank ? (

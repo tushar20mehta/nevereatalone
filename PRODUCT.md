@@ -18,11 +18,11 @@ The interface language is German first (informal "du"), with English as a second
 
 ## Product Purpose
 
-Never Eat Alone lets private people open their own dinner table to others. A host posts a dinner (date, time, city, cuisine, a fixed number of seats); others find it and take a seat. The primary action on the homepage is **joining a dinner**; hosting is secondary there.
+Never Eat Alone lets private people open their own dinner table to others, or suggest a restaurant where others can join them (added 2026-12-22 at the owner's request). A host posts a dinner (date, time, city, cuisine, a fixed number of seats); others find it and take a seat. The primary action on the homepage is **joining a dinner**; hosting is secondary there.
 
 ## Positioning
 
-Dinners happen in private homes, hosted by ordinary people, with a small fixed number of seats. It is neither a restaurant booking tool nor an event platform.
+Dinners happen in private homes or, as a second kind, at a restaurant one person suggests; always hosted by ordinary people, with a small fixed number of seats. The host picks place and time first, then people join. It is neither a restaurant booking tool nor an event platform.
 
 ## Operating Context
 
@@ -38,10 +38,11 @@ Dinners happen in private homes, hosted by ordinary people, with a small fixed n
 - Routes: `/` (Entdecken), `/stöbern`, `/create` (Hosten), `/my-dinners`, `/dinner/:id`, `/profile`, `/running-dinner`, `/running-dinner/:id`, `/impressum`, `/datenschutz`.
 - A dinner's street and postcode are required, stored separately and shown only to the host and confirmed guests. Public is the area and a point rounded to about a kilometre, used for distances and the map.
 - `users/{uid}` is readable by everyone signed in: name, photo, city, bio, cuisines, Instagram. Postcode and allergies live in `users/{uid}/private/details`; a host sees a confirmed guest's allergies only if the guest agreed (`dinners/{id}/needs/{uid}`).
+- A restaurant dinner (`kind: 'restaurant'`) shows the restaurant's name and address to everyone. Anyone signed in can send its host one wish (another time, a question), read only by the two of them (`dinners/{id}/wishes/{uid}`). The host answers it or moves the dinner, which also writes the new time into the group chat. Allergies are not shared there, because the host does not cook. The app does not book tables or handle payment.
 - Running Dinner team addresses, partner e-mails and routes live under each team's `private` documents.
 - Hosts can require approval for join requests.
 - Cuisine values are stored in German in Firestore (Italienisch, Asiatisch, Deutsch, Mexikanisch, Indisch, Mediterran, Vegetarisch).
-- Not built: notifications or emails to hosts and guests, photo upload for dinners (`imageUrl` is never written by the UI), editing a published dinner.
+- Not built: notifications or emails to hosts and guests, photo upload for dinners (`imageUrl` is never written by the UI), editing a published dinner (except moving a restaurant dinner to a wished time).
 
 ## Brand Commitments
 
