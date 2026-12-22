@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, doc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
-import { Send, MessageCircle } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-export default function DinnerChat({ dinnerId, dinner }) {
+export default function DinnerChat({ dinnerId, dinner, demo = false }) {
   const { t, i18n } = useTranslation()
   const { user, profilePhoto } = useAuth()
   const [messages, setMessages] = useState([])
@@ -21,6 +21,10 @@ export default function DinnerChat({ dinnerId, dinner }) {
 
   useEffect(() => {
     if (!dinnerId) return
+    if (import.meta.env.DEV && demo) {
+      import('../dev/demoDinners').then((m) => setMessages(m.demoMessages()))
+      return undefined
+    }
 
     const messagesRef = collection(db, 'dinners', dinnerId, 'messages')
     const q = query(messagesRef, orderBy('createdAt', 'asc'))
@@ -40,7 +44,7 @@ export default function DinnerChat({ dinnerId, dinner }) {
   useEffect(() => {
     const userIds = [...new Set(messages.map(m => m.userId))]
     const missing = userIds.filter(id => !(id in userPhotos))
-    if (missing.length === 0) return
+    if (missing.length === 0 || demo) return
 
     const fetchPhotos = async () => {
       const updates = {}
@@ -58,12 +62,15 @@ export default function DinnerChat({ dinnerId, dinner }) {
   }, [messages])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    // Keep the newest message in view inside the chat box only; scrolling the
+    // element into view would drag the whole page down to the chat on load.
+    const box = messagesEndRef.current?.parentElement
+    if (box) box.scrollTop = box.scrollHeight
   }, [messages])
 
   const handleSend = async (e) => {
     e.preventDefault()
-    if (!newMessage.trim() || !user || sending) return
+    if (!newMessage.trim() || !user || sending || demo) return
 
     setSending(true)
     try {
@@ -115,15 +122,13 @@ export default function DinnerChat({ dinnerId, dinner }) {
   return (
     <div className="chat-section">
       <div className="chat-header">
-        <MessageCircle size={20} />
-        <h3>{t('chat.title')}</h3>
+        <h2 className="zettel-label">{t('chat.title')}</h2>
         <span className="chat-count">{messages.length} {t('chat.messages')}</span>
       </div>
 
       <div className="chat-messages">
         {messages.length === 0 && (
           <div className="chat-empty">
-            <MessageCircle size={32} />
             <p>{t('chat.empty')}</p>
           </div>
         )}
@@ -173,6 +178,7 @@ export default function DinnerChat({ dinnerId, dinner }) {
           value={newMessage}
           onChange={(e) => setNewMessage(e.target.value)}
           placeholder={t('chat.placeholder')}
+          aria-label={t('chat.placeholder')}
           className="chat-input"
           maxLength={500}
         />
@@ -180,8 +186,9 @@ export default function DinnerChat({ dinnerId, dinner }) {
           type="submit"
           className="chat-send-btn"
           disabled={!newMessage.trim() || sending}
+          aria-label={t('chat.send')}
         >
-          <Send size={18} />
+          <Send size={18} aria-hidden="true" />
         </button>
       </form>
     </div>

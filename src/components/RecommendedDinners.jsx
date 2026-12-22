@@ -2,14 +2,14 @@ import { useState, useEffect } from 'react'
 import { collection, query, getDocs, doc, getDoc, where } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
-import { Sparkles, Calendar, MapPin, Users, Star } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { DishImage, dishOf } from './Dish'
+import { formatDinnerDate } from '../utils/dinner'
 
 export default function RecommendedDinners({ dinners }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
-  const navigate = useNavigate()
   const [recommendations, setRecommendations] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -116,37 +116,19 @@ export default function RecommendedDinners({ dinners }) {
   if (!user || loading || recommendations.length === 0) return null
 
   return (
-    <section className="recommended-section">
-      <div className="recommended-header">
-        <Sparkles size={20} />
-        <h2>{t('discover.recommendedTitle')}</h2>
-      </div>
-      <div className="recommended-scroll">
+    <section className="recommended-section" aria-labelledby="recommended-h">
+      <h2 id="recommended-h">{t('discover.recommendedTitle')}</h2>
+      <ul className="recommended-list">
         {recommendations.map(dinner => (
-          <div
-            key={dinner.id}
-            className="recommended-card"
-            onClick={() => navigate(`/dinner/${dinner.id}`)}
-          >
-            {dinner.imageUrl && (
-              <img src={dinner.imageUrl} alt={dinner.title} className="recommended-card-image" />
-            )}
-            <div className="recommended-card-body">
-              <span className="dinner-card-cuisine">{dinner.cuisine}</span>
-              <h3>{dinner.title}</h3>
-              {dinner.date && (
-                <p className="recommended-card-meta"><Calendar size={13} /> {dinner.date}</p>
-              )}
-              {dinner.location && (
-                <p className="recommended-card-meta"><MapPin size={13} /> {dinner.location}</p>
-              )}
-              {dinner.hostName && (
-                <p className="recommended-card-host">{t('dinner.from')} {dinner.hostName}</p>
-              )}
-            </div>
-          </div>
+          <li key={dinner.id}>
+            <Link to={`/dinner/${dinner.id}`}>
+              <span className="recommended-photo"><DishImage dish={dishOf(dinner)} alt="" sizes="(max-width: 900px) 70vw, 300px" /></span>
+              <strong>{dinner.title}</strong>
+              <span>{[formatDinnerDate(dinner, i18n.language), dinner.location].filter(Boolean).join(', ')}</span>
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   )
 }

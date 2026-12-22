@@ -3,19 +3,23 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp } from 
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useNavigate } from 'react-router-dom'
-import { Calendar, MapPin, Users, Plus, X, Clock, ChefHat } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Plus, X, ChefHat } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PhotoNote } from '../components/Dish'
 import LoginModal from '../components/LoginModal'
+import { Loading, LoadError } from '../components/PageStatus'
+
+const DEMO_QUERY = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo') ? '?demo' : ''
 
 export default function RunningDinnerPage() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const { showToast } = useToast()
-  const navigate = useNavigate()
 
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -33,6 +37,16 @@ export default function RunningDinnerPage() {
 
   // Load all running dinner events
   useEffect(() => {
+    // Dev only: /running-dinner?demo shows example events. Stripped from production builds.
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) {
+      import('../dev/demoDinners').then((m) => {
+        const demo = m.demoEvents()
+        setEvents(demo.events)
+        setTeamCounts(demo.teamCounts)
+        setLoading(false)
+      })
+      return undefined
+    }
     const q = query(collection(db, 'runningDinners'), orderBy('date', 'asc'))
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -44,9 +58,9 @@ export default function RunningDinnerPage() {
         const teamsRef = collection(db, 'runningDinners', event.id, 'teams')
         onSnapshot(teamsRef, (teamSnap) => {
           setTeamCounts(prev => ({ ...prev, [event.id]: teamSnap.size }))
-        })
+        }, () => {})
       })
-    })
+    }, () => { setLoadError(true); setLoading(false) })
     return unsubscribe
   }, [])
 
@@ -103,18 +117,26 @@ export default function RunningDinnerPage() {
   return (
     <div className="rd-page">
       <div className="rd-hero">
+        <div className="rd-hero-photo">
+          <img src="/images/table/people-1000.webp" srcSet="/images/table/people-1000.webp 1000w, /images/table/people-2000.webp 2000w" sizes="100vw" alt={t('home.peopleAlt')} />
+          <PhotoNote dish="table" />
+        </div>
+        <div className="rd-hero-text">
         <h1>{t('runningDinner.title')}</h1>
         <p>{t('runningDinner.subtitle')}</p>
         <button
           className="btn btn-primary"
           onClick={() => user ? setShowCreate(true) : setShowLogin(true)}
         >
-          <Plus size={18} /> {t('runningDinner.createEvent')}
+          <Plus size={18} aria-hidden="true" /> {t('runningDinner.createEvent')}
         </button>
+        </div>
       </div>
 
       {loading ? (
-        <div className="loading"><div className="spinner" /></div>
+        <Loading />
+      ) : loadError ? (
+        <LoadError>{t('runningDinner.loadError')}</LoadError>
       ) : events.length === 0 ? (
         <div className="empty-state">
           <div className="empty-state-icon"><ChefHat size={32} /></div>
@@ -122,40 +144,51 @@ export default function RunningDinnerPage() {
           <p>{t('runningDinner.emptySubtitle')}</p>
         </div>
       ) : (
-        <div className="rd-grid">
-          {events.map(event => (
-            <div
-              key={event.id}
-              className="rd-card"
-              onClick={() => navigate(`/running-dinner/${event.id}`)}
-            >
-              <div className="rd-card-status">
-                {isOpen(event) ? (
-                  <span className="rd-badge rd-badge-open">{t('runningDinner.registrationOpen')}</span>
-                ) : event.status === 'assigned' ? (
-                  <span className="rd-badge rd-badge-assigned">{t('runningDinner.teamsAssigned')}</span>
-                ) : (
-                  <span className="rd-badge rd-badge-closed">{t('runningDinner.closed')}</span>
-                )}
-              </div>
-              <h3 className="rd-card-title">{event.title}</h3>
-              <div className="rd-card-meta">
-                <span><MapPin size={14} /> {event.city}</span>
-                <span><Calendar size={14} /> {formatDate(event.date)}</span>
-                <span><Clock size={14} /> {event.eventTime}</span>
-                <span><Users size={14} /> {teamCounts[event.id] || 0} {t('runningDinner.teams')}</span>
-              </div>
-              {event.description && (
-                <p className="rd-card-desc">
-                  {event.description.length > 120 ? event.description.slice(0, 120) + '...' : event.description}
-                </p>
-              )}
-              {isOpen(event) && event.registrationDeadline && (
-                <p className="rd-card-deadline">{t('runningDinner.deadline')}: {formatDate(event.registrationDeadline)}</p>
-              )}
-            </div>
-          ))}
-        </div>
+        <ol className="rd-list">
+          {events.map(event => {
+            const open = isOpen(event)
+            const day = event.date ? new Date(event.date) : null
+            const validDay = day && !isNaN(day.getTime())
+            const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
+            return (
+              <li key={event.id} className={`rd-row${open ? ' is-open' : ''}`}>
+                <div className="rd-row-day">
+                  {validDay && (
+                    <>
+                      <span className="rd-row-wd">{day.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')}</span>
+                      <span className="rd-row-date">{formatDate(event.date)}</span>
+                    </>
+                  )}
+                </div>
+                <div className="rd-row-what">
+                  <Link to={`/running-dinner/${event.id}${DEMO_QUERY}`} className="rd-row-title sweep">{event.title}</Link>
+                  <p className="rd-row-meta">
+                    {[event.city, event.eventTime, `${teamCounts[event.id] || 0} ${t('runningDinner.teams')}`].filter(Boolean).join(' · ')}
+                  </p>
+                  {event.description && (
+                    <p className="rd-row-desc">
+                      {event.description.length > 120 ? event.description.slice(0, 120) + '…' : event.description}
+                    </p>
+                  )}
+                </div>
+                <div className="rd-row-status">
+                  {open ? (
+                    <>
+                      <Link to={`/running-dinner/${event.id}${DEMO_QUERY}`} className="btn btn-primary">{t('runningDinner.registerAsTeam')}</Link>
+                      {event.registrationDeadline && (
+                        <span className="rd-row-deadline">{t('runningDinner.deadline')}: {formatDate(event.registrationDeadline)}</span>
+                      )}
+                    </>
+                  ) : event.status === 'assigned' ? (
+                    <span className="rd-row-pen">{t('runningDinner.teamsAssigned')}</span>
+                  ) : (
+                    <span className="rd-row-pen">{t('runningDinner.closed')}</span>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
       )}
 
       {/* Create Event Modal */}

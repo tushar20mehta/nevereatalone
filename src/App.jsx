@@ -13,6 +13,7 @@ import RunningDinnerDetail from './pages/RunningDinnerDetail'
 import ImpressumPage from './pages/ImpressumPage'
 import DatenschutzPage from './pages/DatenschutzPage'
 import CookieBanner from './components/CookieBanner'
+import Guide from './components/Guide'
 
 function App() {
   return (
@@ -36,6 +37,7 @@ function App() {
         </main>
         <CookieBanner />
         <Footer />
+        <Guide />
       </div>
     </ToastProvider>
   )

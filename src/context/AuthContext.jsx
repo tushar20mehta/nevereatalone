@@ -21,6 +21,15 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // Development only: /…?demo&as=guest shows signed-in states with a stand-in
+    // user. Stripped from production builds.
+    if (import.meta.env.DEV) {
+      const q = new URLSearchParams(window.location.search)
+      if (q.has('demo') && q.get('as')) {
+        import('../dev/demoDinners').then((m) => { setUser(m.DEMO_ME); setLoading(false) })
+        return undefined
+      }
+    }
     setPersistence(auth, browserLocalPersistence).catch(() => {})
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {

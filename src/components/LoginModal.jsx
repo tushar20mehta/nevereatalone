@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { UtensilsCrossed } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -23,15 +22,12 @@ export default function LoginModal({ onClose }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div style={{width:56,height:56,background:'var(--color-primary-bg)',borderRadius:'var(--radius-md)',display:'flex',alignItems:'center',justifyContent:'center',color:'var(--color-primary)',margin:'0 auto 16px'}}>
-          <UtensilsCrossed size={28} />
-        </div>
         <h2>{t('login.welcome')}</h2>
         <p>{t('login.subtitle')}</p>
         <label className="login-privacy-checkbox">
-          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+          <input type="checkbox" className="tick" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
           <span>
-            {t('login.privacyAccept')} <Link to="/datenschutz" onClick={onClose} className="login-privacy-link">{t('login.privacyLink')}</Link>{t('login.privacyEnd')}
+            {t('login.privacyAccept')} <Link to="/datenschutz" onClick={onClose} className="login-privacy-link">{t('login.privacyLink')}</Link>{' '}{t('login.privacyEnd')}
           </span>
         </label>
         <button className="btn btn-google" onClick={handleLogin} disabled={!accepted}>

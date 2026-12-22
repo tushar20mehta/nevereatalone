@@ -1,169 +1,261 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase'
-import { Search, UtensilsCrossed, Plus, Map, List, Calendar, MapPin, ArrowRight } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Map, List } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import DinnerCard from '../components/DinnerCard'
 import DinnerMap from '../components/DinnerMap'
 import RecommendedDinners from '../components/RecommendedDinners'
-import HeroTable from '../components/HeroTable'
-import { isPastDinner, parseDinnerDate, formatDinnerDate } from '../utils/dinner'
-import { useScrollProgress, useRevealOnScroll } from '../hooks/useScrollProgress'
+import Seats from '../components/Seats'
+import Evening from '../components/Evening'
+import Film from '../components/Film'
+import { DishImage, DishStage, PhotoNote, DISH_KEYS, dishOf } from '../components/Dish'
+import { LoadError } from '../components/PageStatus'
+import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_VALUES, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
 
 const CUISINE_KEYS = ['all', 'italian', 'asian', 'german', 'mexican', 'indian', 'mediterranean', 'vegetarian']
-// Maps translation key to English internal value stored on dinners (we keep German values in DB for backwards compat)
-const CUISINE_VALUES = {
-  all: 'Alle',
-  italian: 'Italienisch',
-  asian: 'Asiatisch',
-  german: 'Deutsch',
-  mexican: 'Mexikanisch',
-  indian: 'Indisch',
-  mediterranean: 'Mediterran',
-  vegetarian: 'Vegetarisch'
+// Dev only: links from the example dinners keep ?demo so the detail page shows the example too.
+const DEMO_QUERY = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo') ? '?demo' : ''
+
+// Dev only: /?demo&today=YYYY-MM-DD renders the page as if it were that day.
+function pageToday() {
+  if (import.meta.env.DEV) {
+    const m = (new URLSearchParams(window.location.search).get('today') || '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  }
+  return new Date()
 }
 
 export default function Entdecken() {
   const { t, i18n } = useTranslation()
+  const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
+  const navigate = useNavigate()
   const [dinners, setDinners] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [activeCuisine, setActiveCuisine] = useState('all')
   const [viewMode, setViewMode] = useState('list')
-  const navigate = useNavigate()
-  const heroRef = useRef(null)
-  const featuredRef = useRef(null)
-  useScrollProgress(heroRef, { distance: 500 })
-  useRevealOnScroll(featuredRef)
+  // The line on the right whose dish lies on the left; null shows the opening dish.
+  const [activeLine, setActiveLine] = useState(null)
+  const [patience, setPatience] = useState(false)
+  const linesRef = useRef(null)
 
   useEffect(() => {
+    // Dev only: /?demo fills the page with example dinners for visual checks.
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) {
+      // /?demo=empty shows the week without dinners, without touching the database.
+      const blank = new URLSearchParams(window.location.search).get('demo') === 'empty'
+      import('../dev/demoDinners').then((m) => { setDinners(blank ? [] : m.demoDinners(pageToday())); setLoading(false) })
+      return undefined
+    }
     const q = query(collection(db, 'dinners'), orderBy('createdAt', 'desc'))
     const unsubscribe = onSnapshot(q, (snapshot) => {
       setDinners(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })))
       setLoading(false)
-    }, () => setLoading(false))
+    }, () => { setLoadError(true); setLoading(false) })
     return unsubscribe
   }, [])
 
-  const filtered = dinners.filter((d) => {
-    if (isPastDinner(d)) return false
-    const matchesCuisine = activeCuisine === 'all' || d.cuisine === CUISINE_VALUES[activeCuisine]
-    const matchesSearch = !searchTerm ||
-      d.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      d.location?.toLowerCase().includes(searchTerm.toLowerCase())
-    return matchesCuisine && matchesSearch
-  })
+  // The headline depends on the dinners; wait briefly for them rather than swapping it in view.
+  useEffect(() => {
+    const id = setTimeout(() => setPatience(true), 1500)
+    return () => clearTimeout(id)
+  }, [])
 
-  return (
-    <>
-      <section ref={heroRef} className="hero hero-split">
-        <div className="hero-copy">
-          <h1>
-            {t('discover.heroTitle')}{' '}
-            <span className="hero-accent">{t('discover.heroTitleItalic')}</span>
-          </h1>
-          <p>{t('discover.heroSubtitle')}</p>
-          <div className="hero-buttons">
-            <button className="btn btn-primary" onClick={() => navigate('/create')}><Plus size={18}/>{t('discover.hostDinner')}</button>
-            <button className="btn btn-quiet" onClick={() => document.querySelector('.search-section')?.scrollIntoView({behavior:'smooth'})}>{t('discover.discoverDinner')}</button>
+  const upcoming = useMemo(() => dinners
+    .filter((d) => !isPastDinner(d))
+    .map((dinner) => ({ dinner, when: parseDinnerDate(dinner) }))
+    .sort((a, b) => (a.when ? a.when.getTime() : Infinity) - (b.when ? b.when.getTime() : Infinity)), [dinners])
+
+  const filtering = activeCuisine !== 'all' || searchTerm.trim() !== ''
+  const lines = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase()
+    return upcoming.filter(({ dinner: d }) => (
+      (activeCuisine === 'all' || d.cuisine === CUISINE_VALUES[activeCuisine]) &&
+      (!term || d.title?.toLowerCase().includes(term) || d.location?.toLowerCase().includes(term))
+    ))
+  }, [upcoming, activeCuisine, searchTerm])
+
+  const settled = !loading || patience
+  const blank = !loading && !loadError && upcoming.length === 0
+  const todayKey = pageToday().toDateString()
+  const dayOf = (when) => {
+    if (!when) return ''
+    if (when.toDateString() === todayKey) return t('discover.today')
+    return when.toLocaleDateString(locale, { weekday: 'long' })
+  }
+
+  // The line closest to the reading height decides which dish lies on the left page.
+  const lineCount = blank ? DISH_KEYS.length : lines.length
+  useEffect(() => {
+    const list = linesRef.current
+    if (!list || lineCount === 0) { setActiveLine(null); return undefined }
+    let frame = 0
+    const pick = () => {
+      frame = 0
+      const rows = [...list.children]
+      const at = window.innerHeight * 0.52
+      if (!rows.length || rows[0].getBoundingClientRect().top > at) { setActiveLine(null); return }
+      let index = 0
+      rows.forEach((row, i) => { if (row.getBoundingClientRect().top <= at) index = i })
+      setActiveLine(index)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(pick) }
+    pick()
+    window.addEventListener('scroll', schedule, { passive: true })
+    return () => { window.removeEventListener('scroll', schedule); if (frame) cancelAnimationFrame(frame) }
+  }, [lineCount, blank, viewMode])
+
+  // On phones every line shows its own dish, so the page opens on the shared table instead.
+  const narrow = window.matchMedia('(max-width: 900px)').matches
+  const opening = narrow ? 'table' : blank || !lines.length ? 'italian' : dishOf(lines[0].dinner)
+  const stageDishes = narrow ? [] : blank ? DISH_KEYS : [...new Set(lines.map((l) => dishOf(l.dinner)))]
+  const shownLine = activeLine === null || narrow ? null : blank ? DISH_KEYS[activeLine] : lines[activeLine]
+  const activeDish = !shownLine ? opening : blank ? shownLine : dishOf(shownLine.dinner)
+  const caption = narrow ? null : !blank && lines.length > 0 && !loading
+    ? (shownLine || lines[0]).dinner.title
+    : DISH_KEYS.includes(activeDish) ? t(`home.dishes.${activeDish}`) : ''
+
+  const heading = upcoming.some((u) => u.when && u.when.toDateString() === todayKey)
+    ? t('home.heroToday')
+    : upcoming.length > 0 ? t('home.heroSoon') : blank ? t('home.heroBlank') : t('home.heroOpen')
+
+  const renderDinner = ({ dinner, when }, i) => {
+    const max = Number(dinner.maxGuests) || 0
+    const taken = (dinner.guests || []).length
+    const free = Math.max(0, max - taken)
+    const isFull = max > 0 && free === 0
+    const cuisineKey = CUISINE_KEY_BY_VALUE[dinner.cuisine]
+    const cuisine = cuisineKey ? t(`discover.cuisines.${cuisineKey}`) : dinner.cuisine
+    const time = dinnerTime(dinner)
+    const to = `/dinner/${dinner.id}${DEMO_QUERY}`
+    return (
+      <li key={dinner.id} className={`line${activeLine === i ? ' is-active' : ''}`} onMouseEnter={() => setActiveLine(i)} onFocus={() => setActiveLine(i)}>
+        <Link to={to} className="line-photo" tabIndex={-1} aria-hidden="true"><DishImage dish={dishOf(dinner)} sizes="(max-width: 600px) 100vw, 45vw" alt="" /><PhotoNote dish={dishOf(dinner)} /></Link>
+        <p className="line-when">
+          <strong>{dayOf(when)}</strong>
+          {when && <span>{when.toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>}
+          {time && <span>{t('dinner.timeAt', { time })}</span>}
+        </p>
+        <div className="line-what">
+          <h4><Link to={to}>{dinner.title}</Link></h4>
+          <p className="line-host">{[dinner.hostName && t('discover.planAt', { name: dinner.hostName }), dinner.location].filter(Boolean).join(', ')}</p>
+          {(cuisine || dinner.description) && <p className="line-desc">{[cuisine, dinner.description].filter(Boolean).join('. ')}</p>}
+          <div className="line-foot">
+            {max > 0 && (
+              <span className="line-seats">
+                <Seats max={max} taken={taken} label={t('discover.seatsLabel', { free, max })} />
+                <span aria-hidden="true">{isFull ? t('discover.full') : t('discover.seatsFree', { count: free })}</span>
+              </span>
+            )}
+            {!isFull && (
+              <Link to={to} className="btn btn-primary">{dinner.approvalRequired ? t('dinner.requestJoin') : t('discover.takeSeat')}</Link>
+            )}
           </div>
         </div>
-        <div className="hero-visual" aria-hidden="true">
-          <HeroTable seatLabel={t('discover.heroSeat')} />
+      </li>
+    )
+  }
+
+  const showMap = viewMode === 'map' && lines.length > 0
+  const mapDinners = useMemo(() => lines.map((l) => l.dinner), [lines])
+
+  return (
+    <div className="home">
+      <Film ready={settled} blank={blank} />
+      <div id="entdecken" className={`spread${showMap ? ' has-map' : ''}`}>
+        <div className="spread-left">
+          <DishStage dishes={stageDishes} active={activeDish} caption={caption}>
+            {showMap && <DinnerMap dinners={mapDinners} onDinnerClick={(dinner) => navigate(`/dinner/${dinner.id}${DEMO_QUERY}`)} />}
+          </DishStage>
         </div>
-      </section>
+
+        <div className="spread-right">
+          <header className={`opening${settled ? ' is-settled' : ''}`}>
+            <h2 className="opening-title">{heading}</h2>
+            <p>{blank ? t('home.introBlank') : t('home.intro')}</p>
+            <div className="opening-actions">
+              {blank
+                ? <Link to="/create" className="btn btn-primary btn-large">{t('discover.hostDinner')}</Link>
+                : <>{!loadError && <a href="#dinners" className="btn btn-primary btn-large">{t('home.seeDinners')}</a>}<Link to="/create" className="text-link">{t('home.cookYourself')}</Link></>}
+            </div>
+          </header>
+
+          <section id="dinners" className="lines-section" aria-labelledby="dinners-h">
+            <h3 id="dinners-h">{blank ? t('home.cuisineTitle') : t('home.weekTitle')}</h3>
+
+            {upcoming.length > 0 && (
+              <div className="tools">
+                <label className="tool">
+                  <span>{t('discover.searchLabel')}</span>
+                  <input type="search" placeholder={t('discover.searchPlaceholder')} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                </label>
+                <label className="tool">
+                  <span>{t('discover.cuisineLabel')}</span>
+                  <select value={activeCuisine} onChange={(e) => setActiveCuisine(e.target.value)}>
+                    {CUISINE_KEYS.map((key) => (
+                      <option key={key} value={key}>{key === 'all' ? t('discover.all') : t(`discover.cuisines.${key}`)}</option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="tool-map" aria-pressed={viewMode === 'map'} onClick={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}>
+                  {viewMode === 'map' ? <List size={18} aria-hidden="true" /> : <Map size={18} aria-hidden="true" />}
+                  {viewMode === 'map' ? t('discover.viewPlan') : t('discover.viewMap')}
+                </button>
+              </div>
+            )}
+
+            {loading ? (
+              <p className="page-status" role="status">{t('discover.planLoading')}</p>
+            ) : loadError ? (
+              <LoadError>{t('discover.planError')}</LoadError>
+            ) : blank ? (
+              <ol className="lines lines-dishes" ref={linesRef}>
+                {DISH_KEYS.map((key, i) => (
+                  <li key={key} className={`line${activeLine === i ? ' is-active' : ''}`} onMouseEnter={() => setActiveLine(i)} onFocus={() => setActiveLine(i)}>
+                    <Link to={`/create?cuisine=${key}`} className="line-photo" tabIndex={-1} aria-hidden="true"><DishImage dish={key} sizes="(max-width: 600px) 100vw, 45vw" alt="" /></Link>
+                    <div className="line-what">
+                      <h4>{t(`discover.cuisines.${key}`)}</h4>
+                      <p className="line-host">{t(`home.dishes.${key}`)}</p>
+                    </div>
+                    <Link to={`/create?cuisine=${key}`} className="text-link">{t('home.cuisineCook')}</Link>
+                  </li>
+                ))}
+              </ol>
+            ) : lines.length === 0 ? (
+              <p className="lines-none">
+                {t('home.noMatch')}{' '}
+                {filtering && <button type="button" className="text-link" onClick={() => { setSearchTerm(''); setActiveCuisine('all') }}>{t('discover.resetFilters')}</button>}
+              </p>
+            ) : (
+              <ol className="lines" ref={linesRef}>{lines.map(renderDinner)}</ol>
+            )}
+          </section>
+        </div>
+      </div>
 
       <RecommendedDinners dinners={dinners} />
 
-      {(() => {
-        const featured = dinners
-          .filter((d) => !isPastDinner(d))
-          .sort((a, b) => (parseDinnerDate(a)?.getTime() ?? Infinity) - (parseDinnerDate(b)?.getTime() ?? Infinity))[0]
-        if (!featured) return null
-        return (
-          <section ref={featuredRef} className="featured-section reveal">
-            <h2 className="featured-label">{t('discover.featuredLabel')}</h2>
-            <button className="featured-card" onClick={() => navigate(`/dinner/${featured.id}`)}>
-              <div className="featured-card-media">
-                {featured.imageUrl ? (
-                  <img src={featured.imageUrl} alt="" />
-                ) : (
-                  <div className="featured-card-media-fallback">
-                    <UtensilsCrossed size={32} />
-                  </div>
-                )}
-              </div>
-              <div className="featured-card-body">
-                {featured.cuisine && (
-                  <span className="featured-card-cuisine">{featured.cuisine}</span>
-                )}
-                <h3 className="featured-card-title">{featured.title}</h3>
-                <div className="featured-card-meta">
-                  {featured.date && (
-                    <span><Calendar size={14} />{formatDinnerDate(featured, i18n.language)}</span>
-                  )}
-                  {featured.location && (
-                    <span><MapPin size={14} />{featured.location}</span>
-                  )}
-                </div>
-                <span className="featured-card-cta">{t('discover.featuredCta')} <ArrowRight size={14} /></span>
-              </div>
-            </button>
-          </section>
-        )
-      })()}
+      <Evening />
+      <p className="how">{blank ? t('home.howBlank') : t('home.howText')}</p>
 
-      <section className="search-section">
-        <div className="search-bar">
-          <Search size={20} className="search-icon"/>
-          <input type="text" placeholder={t('discover.searchPlaceholder')} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}/>
+      <section className="invite">
+        <div className="invite-text">
+          <h2>{blank ? t('home.joinTitle') : t('home.hostTitle')}</h2>
+          <p>{blank ? t('home.joinText') : t('home.hostText')}</p>
+          {blank
+            ? <Link to="/running-dinner" className="btn btn-large btn-light">{t('home.joinCta')}</Link>
+            : <Link to="/create" className="btn btn-large btn-light">{t('discover.hostDinner')}</Link>}
         </div>
-        <div className="filter-row">
-          <div className="filter-chips">
-            {CUISINE_KEYS.map((key) => (
-              <button key={key} className={`chip ${activeCuisine === key ? 'active' : ''}`} onClick={() => setActiveCuisine(key)}>
-                {key === 'all' ? t('discover.all') : t(`discover.cuisines.${key}`)}
-              </button>
-            ))}
-          </div>
-          <div className="view-toggle">
-            <button
-              className={`view-toggle-btn ${viewMode === 'list' ? 'active' : ''}`}
-              onClick={() => setViewMode('list')}
-              aria-label={t('discover.listView')}
-            >
-              <List size={18} />
-            </button>
-            <button
-              className={`view-toggle-btn ${viewMode === 'map' ? 'active' : ''}`}
-              onClick={() => setViewMode('map')}
-              aria-label={t('discover.mapView')}
-            >
-              <Map size={18} />
-            </button>
-          </div>
+        <div className="invite-photo">
+          {blank ? (
+            <img src="/images/table/people-1000.webp" srcSet="/images/table/people-1000.webp 1000w, /images/table/people-2000.webp 2000w" sizes="(max-width: 900px) 130vw, 1100px" alt={t('home.peopleAlt')} loading="lazy" decoding="async" />
+          ) : (
+          <img src="/images/table/cooking-700.webp" srcSet="/images/table/cooking-700.webp 700w, /images/table/cooking-1200.webp 1200w" sizes="(max-width: 900px) 100vw, 50vw" alt={t('home.hostAlt')} loading="lazy" decoding="async" />
+          )}
         </div>
       </section>
-
-      {loading ? (
-        <div className="loading"><div className="spinner"/></div>
-      ) : filtered.length > 0 ? (
-        viewMode === 'list' ? (
-          <div className="dinners-grid">{filtered.map((dinner) => (<DinnerCard key={dinner.id} dinner={dinner}/>))}</div>
-        ) : (
-          <div className="map-view-container">
-            <DinnerMap dinners={filtered} onDinnerClick={(dinner) => navigate(`/dinner/${dinner.id}`)} />
-          </div>
-        )
-      ) : (
-        <div className="empty-state">
-          <div className="empty-state-icon"><UtensilsCrossed size={32}/></div>
-          <h3>{t('discover.empty')}</h3>
-          <p>{t('discover.emptySubtitle')}</p>
-          <button className="btn btn-primary" onClick={() => navigate('/create')}><Plus size={18}/>{t('discover.createNow')}</button>
-        </div>
-      )}
-    </>
+    </div>
   )
 }

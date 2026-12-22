@@ -4,36 +4,37 @@ import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Calendar, MapPin, Users, ChefHat, ArrowLeft, Star, Check, X, Clock, UserPlus, Instagram } from 'lucide-react'
+import { ArrowLeft, Instagram } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import DinnerChat from '../components/DinnerChat'
 import StarRating from '../components/StarRating'
+import Seats from '../components/Seats'
+import { DishStage, dishOf } from '../components/Dish'
+import { Loading, LoadError } from '../components/PageStatus'
+import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
 
-function isPastDinner(dinner) {
-  if (!dinner.date) return false
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  let dinnerDate = new Date(dinner.date)
-  if (dinner.time && !isNaN(dinnerDate.getTime())) {
-    const [hours, minutes] = dinner.time.split(':')
-    dinnerDate.setHours(parseInt(hours) || 0, parseInt(minutes) || 0)
-    return dinnerDate < new Date()
-  }
-  if (isNaN(dinnerDate.getTime())) return false
-  dinnerDate.setHours(0, 0, 0, 0)
-  return dinnerDate < today
+// Dev only: /dinner/demo-1?demo[&as=guest|pending|approval|host|full|past] shows an
+// example dinner without touching the database. Stripped from production builds.
+function demoMode() {
+  if (!import.meta.env.DEV) return null
+  const q = new URLSearchParams(window.location.search)
+  return q.has('demo') ? { role: q.get('as') || '' } : null
 }
 
 export default function DinnerDetail() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { id } = useParams()
+  const demo = demoMode()
+  // In the example, nothing is written to the database.
+  const save = demo ? async () => {} : updateDoc
   const { user } = useAuth()
   const { showToast } = useToast()
   const navigate = useNavigate()
 
   const [dinner, setDinner] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [joining, setJoining] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
 
@@ -53,10 +54,24 @@ export default function DinnerDetail() {
   const [privateStreet, setPrivateStreet] = useState('')
 
   useEffect(() => {
+    if (import.meta.env.DEV && demo) {
+      import('../dev/demoDinners').then((m) => {
+        setDinner(m.demoDinner(id, demo.role))
+        setGuestProfiles(m.demoProfiles)
+        setPendingProfiles(m.demoProfiles)
+        if (demo.role === 'past') setRatings(m.demoRatings)
+        setLoading(false)
+      })
+      return
+    }
     const fetchDinner = async () => {
-      const snap = await getDoc(doc(db, 'dinners', id))
-      if (snap.exists()) {
-        setDinner({ id: snap.id, ...snap.data() })
+      try {
+        const snap = await getDoc(doc(db, 'dinners', id))
+        if (snap.exists()) {
+          setDinner({ id: snap.id, ...snap.data() })
+        }
+      } catch (err) {
+        setLoadError(true)
       }
       setLoading(false)
     }
@@ -80,14 +95,14 @@ export default function DinnerDetail() {
         }
       } catch (err) { /* ratings collection might not exist yet */ }
     }
-    if (id) fetchRatings()
+    if (id && !demo) fetchRatings()
   }, [id, user])
 
   // Fetch the private street address if the current user is host or an
   // approved guest. Firestore rules enforce this; we don't even attempt the
   // read otherwise, to avoid console errors.
   useEffect(() => {
-    if (!dinner || !user) { setPrivateStreet(''); return }
+    if (!dinner || !user || demo) { setPrivateStreet(''); return }
     const authorized = dinner.hostId === user.uid || (dinner.guests || []).includes(user.uid)
     if (!authorized) { setPrivateStreet(''); return }
     let cancelled = false
@@ -103,7 +118,7 @@ export default function DinnerDetail() {
 
   // Fetch host profile for Instagram
   useEffect(() => {
-    if (!dinner?.hostId) return
+    if (!dinner?.hostId || demo) return
     const fetchHost = async () => {
       try {
         const snap = await getDoc(doc(db, 'users', dinner.hostId))
@@ -115,7 +130,7 @@ export default function DinnerDetail() {
 
   // Fetch guest and pending profiles
   useEffect(() => {
-    if (!dinner) return
+    if (!dinner || demo) return
     const fetchProfiles = async (uids, setter) => {
       const profiles = {}
       for (const uid of uids) {
@@ -141,7 +156,7 @@ export default function DinnerDetail() {
     if (!user) { setShowLogin(true); return }
     setJoining(true)
     try {
-      await updateDoc(doc(db, 'dinners', id), { guests: arrayUnion(user.uid) })
+      await save(doc(db, 'dinners', id), { guests: arrayUnion(user.uid) })
       setDinner(prev => ({ ...prev, guests: [...(prev.guests || []), user.uid] }))
       showToast(t('dinner.joinSuccess'), 'success')
     } catch (err) {
@@ -155,7 +170,7 @@ export default function DinnerDetail() {
     if (!user) { setShowLogin(true); return }
     setJoining(true)
     try {
-      await updateDoc(doc(db, 'dinners', id), { pendingGuests: arrayUnion(user.uid) })
+      await save(doc(db, 'dinners', id), { pendingGuests: arrayUnion(user.uid) })
       setDinner(prev => ({ ...prev, pendingGuests: [...(prev.pendingGuests || []), user.uid] }))
       showToast(t('dinner.requestSent'), 'success')
     } catch (err) {
@@ -167,7 +182,7 @@ export default function DinnerDetail() {
   const handleLeave = async () => {
     setJoining(true)
     try {
-      await updateDoc(doc(db, 'dinners', id), { guests: arrayRemove(user.uid) })
+      await save(doc(db, 'dinners', id), { guests: arrayRemove(user.uid) })
       setDinner(prev => ({ ...prev, guests: (prev.guests || []).filter(g => g !== user.uid) }))
       showToast(t('dinner.leaveSuccess'), 'info')
     } catch (err) {
@@ -179,7 +194,7 @@ export default function DinnerDetail() {
   const handleCancelRequest = async () => {
     setJoining(true)
     try {
-      await updateDoc(doc(db, 'dinners', id), { pendingGuests: arrayRemove(user.uid) })
+      await save(doc(db, 'dinners', id), { pendingGuests: arrayRemove(user.uid) })
       setDinner(prev => ({ ...prev, pendingGuests: (prev.pendingGuests || []).filter(g => g !== user.uid) }))
       showToast(t('dinner.requestWithdrawn'), 'info')
     } catch (err) {
@@ -191,7 +206,7 @@ export default function DinnerDetail() {
   // Host approves a guest
   const handleApprove = async (guestUid) => {
     try {
-      await updateDoc(doc(db, 'dinners', id), {
+      await save(doc(db, 'dinners', id), {
         pendingGuests: arrayRemove(guestUid),
         guests: arrayUnion(guestUid)
       })
@@ -209,7 +224,7 @@ export default function DinnerDetail() {
   // Host rejects a guest
   const handleReject = async (guestUid) => {
     try {
-      await updateDoc(doc(db, 'dinners', id), { pendingGuests: arrayRemove(guestUid) })
+      await save(doc(db, 'dinners', id), { pendingGuests: arrayRemove(guestUid) })
       setDinner(prev => ({
         ...prev,
         pendingGuests: (prev.pendingGuests || []).filter(g => g !== guestUid)
@@ -224,7 +239,7 @@ export default function DinnerDetail() {
     if (!user || myRating === 0) return
     setSubmittingRating(true)
     try {
-      await addDoc(collection(db, 'dinners', id, 'ratings'), {
+      if (!demo) await addDoc(collection(db, 'dinners', id, 'ratings'), {
         userId: user.uid,
         userName: user.displayName || t('common.anonymous'),
         stars: myRating,
@@ -240,11 +255,14 @@ export default function DinnerDetail() {
     setSubmittingRating(false)
   }
 
-  if (loading) return <div className="loading"><div className="spinner"/></div>
+  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))
+
+  if (loading) return <Loading />
+  if (loadError) return <LoadError />
   if (!dinner) return (
-    <div className="empty-state" style={{paddingTop:120}}>
+    <div className="empty-state">
       <h3>{t('dinner.notFound')}</h3>
-      <button className="btn btn-primary" onClick={() => navigate('/')}>{t('common.back')}</button>
+      <button className="btn btn-primary" onClick={() => navigate('/')}>{t('dinner.toPlan')}</button>
     </div>
   )
 
@@ -253,154 +271,203 @@ export default function DinnerDetail() {
   const isPending = user && (dinner.pendingGuests || []).includes(user.uid)
   const guestCount = (dinner.guests || []).length
   const pendingCount = (dinner.pendingGuests || []).length
+  const max = Number(dinner.maxGuests) || 0
+  const free = Math.max(0, max - guestCount)
   const isFull = guestCount >= dinner.maxGuests
   const past = isPastDinner(dinner)
   const needsApproval = dinner.approvalRequired === true
   const avgRating = ratings.length > 0
-    ? (ratings.reduce((sum, r) => sum + r.stars, 0) / ratings.length).toFixed(1) : null
+    ? (ratings.reduce((sum, r) => sum + r.stars, 0) / ratings.length) : null
+
+  const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
+  const when = parseDinnerDate(dinner)
+  const isToday = when && when.toDateString() === new Date().toDateString()
+  const weekday = when ? (isToday ? t('discover.today') : when.toLocaleDateString(locale, { weekday: 'long' })) : ''
+  const dateLine = when
+    ? when.toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(when.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+    : (dinner.date ? String(dinner.date) : '')
+  const time = dinnerTime(dinner)
+  const cuisineKey = CUISINE_KEY_BY_VALUE[dinner.cuisine]
+  const cuisine = cuisineKey ? t(`discover.cuisines.${cuisineKey}`) : dinner.cuisine
+  const street = (isHost || isGuest) ? (privateStreet || dinner.address) : ''
+
+  const person = (uid, profiles) => {
+    const p = profiles[uid] || {}
+    return (
+      <>
+        {p.photoURL ? (
+          <img src={p.photoURL} alt="" className="guest-avatar" />
+        ) : (
+          <span className="guest-avatar guest-avatar-placeholder" aria-hidden="true">{(p.displayName || '?')[0]}</span>
+        )}
+        <Link to={`/profile/${uid}`} className="guest-name-link sweep">{p.displayName || t('common.user')}</Link>
+      </>
+    )
+  }
 
   return (
-    <div className="detail-page">
-      <button className="detail-back" onClick={() => navigate(-1)}>
-        <ArrowLeft size={18}/> {t('common.back')}
+    <div className="spread spread-detail">
+      <div className="spread-left"><DishStage dishes={[]} active={dishOf(dinner)} /></div>
+      <div className="spread-right zettel">
+      <button type="button" className="zettel-back sweep" onClick={goBack}>
+        <ArrowLeft size={18} aria-hidden="true" /> {t('common.back')}
       </button>
 
-      <div className="detail-card">
-        <div className="detail-header">
-          <span className="dinner-card-cuisine">{dinner.cuisine}</span>
-          {past && <span className="past-badge"><Star size={12} /> {t('dinner.past')}</span>}
-          {needsApproval && !past && <span className="approval-badge"><Clock size={12} /> {t('dinner.approvalRequired')}</span>}
-          <h1>{dinner.title}</h1>
-          {avgRating && (
-            <div className="detail-avg-rating">
-              <Star size={16} fill="#e85d04" stroke="#e85d04" />
-              <span>{avgRating}</span>
-              <span className="rating-count">({t('dinner.ratingCount', { count: ratings.length })})</span>
-            </div>
-          )}
-        </div>
-
-        {dinner.imageUrl && (
-          <img src={dinner.imageUrl} alt={dinner.title} className="detail-card-image" />
+      <header className="zettel-head">
+        <p className="zettel-when">
+          {weekday && <span className={`zettel-wd${isToday ? ' is-today' : ''}`}>{weekday}</span>}
+          <span className="zettel-date">
+            {dateLine}
+            {time && <>{dateLine && ' · '}{t('dinner.timeAt', { time })}</>}
+          </span>
+        </p>
+        <h1>{dinner.title}</h1>
+        {past && <p className="zettel-pen">{t('dinner.pastNote')}</p>}
+        {avgRating != null && (
+          <p className="zettel-rating">
+            <span className="rating-written">
+              {t('dinner.ratingOf', { stars: avgRating.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}
+            </span>
+            <span className="rating-count">{t('dinner.ratingCount', { count: ratings.length })}</span>
+          </p>
         )}
+      </header>
 
-        <div className="detail-card-body">
-          {dinner.description && <p className="detail-desc">{dinner.description}</p>}
-          <div className="detail-info">
-            {dinner.date && <div className="detail-info-item"><Calendar size={16}/> {dinner.date}{dinner.time ? `, ${dinner.time}` : ''}</div>}
-            {dinner.location && <div className="detail-info-item"><MapPin size={16}/> {dinner.location}</div>}
-            {/* Street address is only visible to the host or confirmed guests.
-                `privateStreet` comes from the /private/location subcollection.
-                `dinner.address` is the legacy field on older dinners and is
-                shown with the same host/guest gate for backward compatibility. */}
-            {(isHost || isGuest) && (privateStreet || dinner.address) && (
-              <div className="detail-info-item"><MapPin size={16}/> {privateStreet || dinner.address}</div>
+      <section className="zettel-seats" aria-labelledby="zettel-seats-h">
+        <h2 id="zettel-seats-h" className="zettel-label">{t('discover.colSeats')}</h2>
+        <div className="zettel-seats-body">
+          {max > 0 && (
+            <Seats
+              max={max}
+              taken={guestCount}
+              own={Boolean(isGuest)}
+              label={t('discover.seatsLabel', { free, max })}
+            />
+          )}
+          <p className="zettel-count">
+            {past
+              ? t('dinner.pastSeats', { taken: guestCount, max })
+              : isFull ? t('dinner.fullNote') : t('discover.seatsLabel', { free, max })}
+            {isGuest && !past && <span className="zettel-own">{t('dinner.yellowIsYou')}</span>}
+          </p>
+        </div>
+
+        {!past && (
+          <div className="zettel-action">
+            {isHost ? (
+              <p className="zettel-pen">{t('dinner.youHost')}</p>
+            ) : isGuest ? (
+              <button className="btn btn-outline" data-guide="leave" onClick={handleLeave} disabled={joining}>
+                {joining ? t('dinner.processing') : t('dinner.leave')}
+              </button>
+            ) : isPending ? (
+              <>
+                <p className="zettel-hint">{t('dinner.pendingLine', { name: dinner.hostName })}</p>
+                <button className="btn btn-outline" data-guide="withdraw" onClick={handleCancelRequest} disabled={joining}>
+                  {joining ? t('dinner.processing') : t('dinner.cancelRequest')}
+                </button>
+              </>
+            ) : isFull ? (
+              <p className="zettel-pen zettel-full">{t('discover.full')}</p>
+            ) : needsApproval ? (
+              <>
+                <button className="btn btn-primary zettel-cta" data-guide="request" onClick={handleRequestJoin} disabled={joining}>
+                  {joining ? t('dinner.processing') : t('dinner.requestJoin')}
+                </button>
+                <p className="zettel-hint">{t('dinner.approvalNote', { name: dinner.hostName })}</p>
+              </>
+            ) : (
+              <button className="btn btn-primary zettel-cta" data-guide="join" onClick={handleJoin} disabled={joining}>
+                {joining ? t('dinner.processing') : t('dinner.join')}
+              </button>
             )}
-            <div className="detail-info-item"><Users size={16}/> {guestCount}/{dinner.maxGuests} {t('myDinners.guests')}</div>
           </div>
-        </div>
+        )}
+      </section>
 
-        <span className="detail-host-line">
-          {t('dinner.hostedBy')} <Link to={`/profile/${dinner.hostId}`} className="host-link"><strong>{dinner.hostName}</strong></Link>
-          {hostProfile?.instagram && (
-            <a
-              href={`https://instagram.com/${hostProfile.instagram}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="host-instagram-link"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Instagram size={14} />
-            </a>
-          )}
-        </span>
-      </div>
-
-      {/* Action buttons for non-host */}
-      {!isHost && !past && (
-        <div className="detail-actions">
-          {isGuest ? (
-            <button className="btn btn-outline" onClick={handleLeave} disabled={joining}>
-              {joining ? t('dinner.processing') : t('dinner.leave')}
-            </button>
-          ) : isPending ? (
-            <button className="btn btn-outline" onClick={handleCancelRequest} disabled={joining}>
-              <Clock size={16} /> {joining ? t('dinner.processing') : t('dinner.cancelRequest')}
-            </button>
-          ) : needsApproval ? (
-            <button className="btn btn-primary" onClick={handleRequestJoin} disabled={joining || isFull}>
-              <UserPlus size={16} /> {isFull ? t('dinner.full') : joining ? t('dinner.processing') : t('dinner.requestJoin')}
-            </button>
-          ) : (
-            <button className="btn btn-primary" onClick={handleJoin} disabled={joining || isFull}>
-              {isFull ? t('dinner.full') : joining ? t('dinner.processing') : t('dinner.join')}
-            </button>
-          )}
+      <dl className="zettel-facts">
+        {(cuisine || dinner.description) && (
+          <div className="zettel-fact">
+            <dt>{t('discover.colWhat')}</dt>
+            <dd>
+              {cuisine && <span className="zettel-cuisine">{cuisine}</span>}
+              {dinner.description && <p className="zettel-desc">{dinner.description}</p>}
+            </dd>
+          </div>
+        )}
+        <div className="zettel-fact">
+          <dt>{t('discover.colHost')}</dt>
+          <dd>
+            <Link to={`/profile/${dinner.hostId}`} className="zettel-host sweep">{dinner.hostName}</Link>
+            {hostProfile?.instagram && (
+              <a
+                href={`https://instagram.com/${hostProfile.instagram}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="zettel-insta sweep"
+              >
+                <Instagram size={15} aria-hidden="true" /> @{hostProfile.instagram}
+              </a>
+            )}
+          </dd>
         </div>
-      )}
+        {(dinner.location || street) && (
+          <div className="zettel-fact">
+            <dt>{t('dinner.where')}</dt>
+            <dd>
+              {dinner.location && <span className="zettel-place">{dinner.location}</span>}
+              {/* Street address is only visible to the host or confirmed guests.
+                  `privateStreet` comes from the /private/location subcollection.
+                  `dinner.address` is the legacy field on older dinners and is
+                  shown with the same host/guest gate for backward compatibility. */}
+              {street && <span className="zettel-street">{street}</span>}
+              {!isHost && !isGuest && !past && <span className="zettel-hint">{t('dinner.addressHint')}</span>}
+            </dd>
+          </div>
+        )}
+      </dl>
+
 
       {/* Host: Pending requests section */}
       {isHost && !past && pendingCount > 0 && (
-        <div className="detail-guests-section pending-section">
-          <h3><Clock size={18} /> {t('dinner.pendingRequests')} ({pendingCount})</h3>
-          <div className="guest-requests-list">
-            {(dinner.pendingGuests || []).map(uid => {
-              const p = pendingProfiles[uid] || {}
-              return (
-                <div key={uid} className="guest-request-item">
-                  <div className="guest-request-info">
-                    {p.photoURL ? (
-                      <img src={p.photoURL} alt="" className="guest-avatar" />
-                    ) : (
-                      <div className="guest-avatar guest-avatar-placeholder">{(p.displayName || '?')[0]}</div>
-                    )}
-                    <Link to={`/profile/${uid}`} className="guest-name-link">{p.displayName || t('common.user')}</Link>
-                  </div>
-                  <div className="guest-request-actions">
-                    <button className="btn-icon btn-approve" onClick={() => handleApprove(uid)} title={t('dinner.approve')}>
-                      <Check size={18} />
-                    </button>
-                    <button className="btn-icon btn-reject" onClick={() => handleReject(uid)} title={t('dinner.reject')}>
-                      <X size={18} />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        <section className="zettel-list" aria-labelledby="zettel-pending-h">
+          <h2 id="zettel-pending-h" className="zettel-label">{t('dinner.pendingRequests')} ({pendingCount})</h2>
+          <ul>
+            {(dinner.pendingGuests || []).map(uid => (
+              <li key={uid} className="zettel-row">
+                <span className="zettel-person">{person(uid, pendingProfiles)}</span>
+                <span className="zettel-row-actions">
+                  <button className="btn btn-primary" onClick={() => handleApprove(uid)}>{t('dinner.approve')}</button>
+                  <button className="btn btn-outline" onClick={() => handleReject(uid)}>{t('dinner.reject')}</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* Host: Confirmed guests */}
       {isHost && !past && (
-        <div className="detail-guests-section">
-          <h3><Users size={18} /> {t('dinner.guestList')} ({guestCount})</h3>
+        <section className="zettel-list" aria-labelledby="zettel-guests-h">
+          <h2 id="zettel-guests-h" className="zettel-label">{t('dinner.guestList')} ({guestCount})</h2>
           {guestCount === 0 ? (
-            <p className="detail-no-guests">{t('dinner.noGuestsYet')}</p>
+            <p className="zettel-hint">{t('dinner.noGuestsYet')}</p>
           ) : (
-            <div className="guest-list">
-              {(dinner.guests || []).map(uid => {
-                const g = guestProfiles[uid] || {}
-                return (
-                  <div key={uid} className="guest-list-item">
-                    {g.photoURL ? (
-                      <img src={g.photoURL} alt="" className="guest-avatar" />
-                    ) : (
-                      <div className="guest-avatar guest-avatar-placeholder">{(g.displayName || '?')[0]}</div>
-                    )}
-                    <Link to={`/profile/${uid}`} className="guest-name-link">{g.displayName || t('common.user')}</Link>
-                  </div>
-                )
-              })}
-            </div>
+            <ul>
+              {(dinner.guests || []).map(uid => (
+                <li key={uid} className="zettel-row">
+                  <span className="zettel-person">{person(uid, guestProfiles)}</span>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </section>
       )}
 
       {/* Rating Section for past dinners */}
       {past && user && (isGuest || isHost) && (
-        <div className="rating-section">
-          <h3>{t('dinner.rating')}</h3>
+        <section className="zettel-list rating-section" aria-labelledby="zettel-rating-h">
+          <h2 id="zettel-rating-h" className="zettel-label">{t('dinner.rating')}</h2>
           {!hasRated ? (
             <div className="rating-form">
               <p>{t('dinner.howWasIt')}</p>
@@ -408,6 +475,7 @@ export default function DinnerDetail() {
               <textarea
                 className="rating-comment"
                 placeholder={t('dinner.optionalComment')}
+                aria-label={t('dinner.optionalComment')}
                 value={myComment}
                 onChange={(e) => setMyComment(e.target.value)}
                 rows={3}
@@ -425,7 +493,7 @@ export default function DinnerDetail() {
           )}
           {ratings.length > 0 && (
             <div className="ratings-list">
-              <h4>{t('dinner.allRatings')} ({ratings.length})</h4>
+              <h3 className="zettel-label">{t('dinner.allRatings')} ({ratings.length})</h3>
               {ratings.map((r, i) => (
                 <div key={r.id || i} className="rating-item">
                   <div className="rating-item-header">
@@ -437,11 +505,12 @@ export default function DinnerDetail() {
               ))}
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {!past && <DinnerChat dinnerId={id} dinner={dinner} />}
+      {!past && <DinnerChat dinnerId={id} dinner={dinner} demo={Boolean(demo)} />}
       {showLogin && <LoginModal onClose={() => setShowLogin(false)}/>}
+      </div>
     </div>
   )
 }

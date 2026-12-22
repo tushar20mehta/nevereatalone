@@ -1,0 +1,23 @@
+{
+  "tool": "Higgsfield MCP, model auto (nano_banana_3), 2026-12-22",
+  "note": "table-portrait and after-portrait are crops of table and after",
+  "files": "public/images/dishes/*.webp and public/images/table/*.webp, resized from 2k JPEG originals",
+  "shared_style": "home dining table, dark oak, soft window light from the left, true colours, homemade not restaurant plating, no text",
+  "jobs": {
+    "table/table": "ba12d132-8464-4492-9961-c6c44e75743e",
+    "table/people": "3f782363-afa6-415d-ba95-ecb51016a7ff",
+    "table/cooking": "4cd8ee62-84fd-48c0-89b3-10462767ad48",
+    "table/after": "81b81f4a-6ad5-4611-962c-3f382f5caef7",
+    "dishes/italian": "ca8176d8-c238-4d30-83a8-c98cf77eff12",
+    "dishes/asian": "0e6a2324-d1da-45a5-8f76-ec266663fadf",
+    "dishes/german": "7df1d155-f00b-4d1c-b100-9422d38a2944",
+    "dishes/mexican": "fd302577-c7fb-481a-8b33-0f2838fe379c",
+    "dishes/indian": "37a85a4e-2873-434e-a61d-a24d08d28aa6",
+    "dishes/mediterranean": "f8d8b29c-c5fd-41d1-8882-a3840db4b696",
+    "dishes/vegetarian": "8cc15449-7cc0-432b-aca0-95f6c3a636ca",
+    "film/alone": "0d4adec0-b8bf-4a25-bb9e-6298508fdcc4",
+    "film/cooking-wide": "989e1e07-55b7-4476-9d46-e9709b87c4e6",
+    "film/door": "93bc472b-fb77-4225-b4f1-3a8815944671",
+    "film/people": "3f782363-afa6-415d-ba95-ecb51016a7ff"
+  }
+}

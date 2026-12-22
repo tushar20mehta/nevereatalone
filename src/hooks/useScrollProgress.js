@@ -64,3 +64,39 @@ export function useRevealOnScroll(ref, { threshold = 0.15 } = {}) {
     return () => io.disconnect()
   }, [ref, threshold])
 }
+
+const clamp01 = (n) => Math.max(0, Math.min(1, n))
+
+// Reports how far a tall section has been scrolled through, once per frame:
+//   enter 0→1 while its top edge travels from the bottom of the viewport to `top`
+//   run   0→1 while its sticky child is pinned
+// Does nothing when the visitor prefers reduced motion.
+export function useSectionScroll(ref, onProgress, { top = 0 } = {}) {
+  const callback = useRef(onProgress)
+  callback.current = onProgress
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const rect = el.getBoundingClientRect()
+      const view = window.innerHeight
+      if (rect.bottom < -view || rect.top > view * 2) return
+      callback.current({
+        enter: clamp01((view - rect.top) / (view - top)),
+        run: clamp01((top - rect.top) / Math.max(1, rect.height - (view - top))),
+      })
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
+    update()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [ref, top])
+}

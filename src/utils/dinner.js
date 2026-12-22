@@ -140,3 +140,22 @@ export function formatDinnerDate(dinner, locale = 'de') {
     : ''
   return time ? `${datePart} · ${time}` : datePart
 }
+
+// Translation key → the German value stored on dinners (kept for backwards compat).
+export const CUISINE_VALUES = {
+  all: 'Alle',
+  italian: 'Italienisch',
+  asian: 'Asiatisch',
+  german: 'Deutsch',
+  mexican: 'Mexikanisch',
+  indian: 'Indisch',
+  mediterranean: 'Mediterran',
+  vegetarian: 'Vegetarisch'
+}
+export const CUISINE_KEY_BY_VALUE = Object.fromEntries(Object.entries(CUISINE_VALUES).map(([k, v]) => [v, k]))
+
+/** "19:30" from `dinner.time`, or '' when there is none. */
+export function dinnerTime(dinner) {
+  const m = String(dinner?.time ?? '').trim().match(/^(\d{1,2}):(\d{2})/)
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''
+}

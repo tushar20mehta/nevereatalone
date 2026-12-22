@@ -4,10 +4,13 @@ import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Calendar, Clock, MapPin, Users, ArrowLeft, ChefHat, UserPlus, Check, Shuffle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import { COUNTRY_CODES, ADDRESS_PLACEHOLDERS } from '../utils/countries'
+import { Loading } from '../components/PageStatus'
+
+const DEMO = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')
 
 export default function RunningDinnerDetail() {
   const { t, i18n } = useTranslation()
@@ -41,6 +44,14 @@ export default function RunningDinnerDetail() {
   // Load event in real-time
   useEffect(() => {
     if (!id) return
+    // Dev only: /running-dinner/rd-1?demo[&as=team|organizer]. Stripped from production builds.
+    if (DEMO) {
+      import('../dev/demoDinners').then((m) => {
+        const d = m.demoEvent(id, new URLSearchParams(window.location.search).get('as'))
+        setEvent(d.event); setTeams(d.teams); setUserTeam(d.userTeam); setLoading(false)
+      })
+      return
+    }
     const unsubscribe = onSnapshot(doc(db, 'runningDinners', id), (snap) => {
       if (snap.exists()) {
         setEvent({ id: snap.id, ...snap.data() })
@@ -52,7 +63,7 @@ export default function RunningDinnerDetail() {
 
   // Load teams in real-time
   useEffect(() => {
-    if (!id) return
+    if (!id || DEMO) return
     const q = query(collection(db, 'runningDinners', id, 'teams'), orderBy('createdAt', 'asc'))
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -98,6 +109,7 @@ export default function RunningDinnerDetail() {
   const handleRegister = async (e) => {
     e.preventDefault()
     if (!user) { setShowLogin(true); return }
+    if (DEMO) return
 
     if (!form.address.trim()) {
       showToast(t('runningDinner.addressRequired'), 'error')
@@ -142,7 +154,7 @@ export default function RunningDinnerDetail() {
   }
 
   const handleAssignTeams = async () => {
-    if (!canAssign) return
+    if (!canAssign || DEMO) return
     setAssigning(true)
 
     try {
@@ -229,208 +241,163 @@ export default function RunningDinnerDetail() {
     setAssigning(false)
   }
 
-  if (loading) return <div className="loading"><div className="spinner" /></div>
+  if (loading) return <Loading />
 
   if (!event) {
     return (
-      <div className="empty-state" style={{ paddingTop: 120 }}>
+      <div className="empty-state">
         <h3>{t('runningDinner.eventNotFound')}</h3>
-        <button className="btn btn-primary" onClick={() => navigate('/running-dinner')}>{t('common.back')}</button>
+        <button className="btn btn-primary" onClick={() => navigate('/running-dinner')}>{t('runningDinner.toList')}</button>
       </div>
     )
   }
 
+  const open = isOpen()
+  const courses = ['appetizer', 'main', 'dessert']
+  const start = event.eventTime || '18:00'
+  const duration = event.courseDuration || 90
+  const route = userTeam?.route?.length > 0 ? userTeam.route : null
+
   return (
-    <div className="rd-detail-page">
-      <button className="detail-back" onClick={() => navigate('/running-dinner')}>
-        <ArrowLeft size={18} /> {t('common.back')}
-      </button>
-
-      <div className="rd-detail-card">
-        <div className="rd-detail-header">
-          <div>
-            <h1>{event.title}</h1>
-            <div className="rd-detail-meta">
-              <span><MapPin size={16} /> {event.city}</span>
-              <span><Calendar size={16} /> {formatDate(event.date)}</span>
-              <span><Clock size={16} /> {event.eventTime}</span>
-              <span><Users size={16} /> {teams.length} {t('runningDinner.teamsRegistered')}</span>
-            </div>
-          </div>
-          {isOpen() ? (
-            <span className="rd-badge rd-badge-open">{t('runningDinner.registrationOpen')}</span>
-          ) : event.status === 'assigned' ? (
-            <span className="rd-badge rd-badge-assigned">{t('runningDinner.teamsAssigned')}</span>
-          ) : (
-            <span className="rd-badge rd-badge-closed">{t('runningDinner.closed')}</span>
-          )}
+    <div className="spread spread-detail">
+      <div className="spread-left">
+        <div className="stage">
+          <img className="gate-photo" src="/images/film/door-1000.webp" srcSet="/images/film/door-1000.webp 1000w, /images/film/door-2000.webp 2000w" sizes="(max-width: 900px) 100vw, max(50vw, 150vh)" alt={t('runningDinner.photoAlt')} style={{ objectPosition: '58% 40%' }} />
+          <p className="stage-caption"><small>{t('home.photoNote')}</small></p>
         </div>
+      </div>
+      <div className="spread-right zettel">
+        <button className="detail-back" onClick={() => navigate('/running-dinner')}>
+          <ArrowLeft size={18} aria-hidden="true" /> {t('common.back')}
+        </button>
 
-        {event.description && (
-          <div className="rd-detail-desc">
-            <h3>{t('runningDinner.about')}</h3>
-            <p>{event.description}</p>
-          </div>
-        )}
+        <header className="zettel-head">
+          <p className="zettel-when">
+            <span className="zettel-date">{[formatDate(event.date), event.city].filter(Boolean).join(', ')}</span>
+          </p>
+          <h1>{event.title}</h1>
+          {event.description && <p className="rd-lead">{event.description}</p>}
+        </header>
 
-        <div className="rd-detail-info">
-          <div className="rd-info-item">
-            <strong>{t('runningDinner.flow')}</strong>
-            <p>{t('runningDinner.flowText')}</p>
-          </div>
-          <div className="rd-info-item">
-            <strong>{t('runningDinner.perCourse')}</strong>
-            <p>{t('runningDinner.minutes', { count: event.courseDuration || 90 })}</p>
-          </div>
-          {event.registrationDeadline && (
-            <div className="rd-info-item">
-              <strong>{t('runningDinner.deadline')}</strong>
-              <p>{formatDate(event.registrationDeadline)}</p>
-            </div>
-          )}
-          <div className="rd-info-item">
-            <strong>{t('runningDinner.organizedBy')}</strong>
-            <p>{event.organizerName}</p>
-          </div>
-        </div>
-
-        {/* Organizer: Assign Teams Button */}
-        {canAssign && (
-          <div className="rd-assign-section">
-            <p className="rd-assign-info" dangerouslySetInnerHTML={{ __html: t('runningDinner.assignInfo', { count: teams.length }) }} />
-            {teams.length < 3 && <p className="rd-assign-info">{t('runningDinner.needMinTeams')}</p>}
-            <button
-              className="btn btn-primary rd-assign-btn"
-              onClick={handleAssignTeams}
-              disabled={assigning || teams.length < 3}
-            >
-              <Shuffle size={18} /> {assigning ? t('runningDinner.assigning') : t('runningDinner.assign')}
-            </button>
-          </div>
-        )}
-
-        {/* Registration Section */}
-        {isOpen() && !userTeam && (
-          <div className="rd-register-section">
-            {!showRegister ? (
-              <button
-                className="btn btn-primary rd-register-btn"
-                onClick={() => user ? setShowRegister(true) : setShowLogin(true)}
-              >
-                <UserPlus size={18} /> {t('runningDinner.registerAsTeam')}
+        {userTeam ? (
+          <section className="rd-you" aria-label={t('runningDinner.youAreRegistered')}>
+            <strong>{t('runningDinner.youAreRegistered')}</strong>
+            <span>{[userTeam.member1Name, userTeam.member2Name].filter(Boolean).join(' & ')}</span>
+          </section>
+        ) : open ? (
+          !showRegister ? (
+            <div className="rd-join">
+              <button className="btn btn-primary zettel-cta" data-guide="team" onClick={() => user ? setShowRegister(true) : setShowLogin(true)}>
+                {t('runningDinner.registerAsTeam')}
               </button>
-            ) : (
-              <form className="rd-register-form" onSubmit={handleRegister}>
-                <h3><UserPlus size={18} /> {t('runningDinner.teamRegistration')}</h3>
-
-                <div className="form-group">
-                  <label className="form-label">{t('runningDinner.partnerName')}</label>
-                  <input className="form-input" name="partnerName" value={form.partnerName} onChange={handleChange} placeholder={t('runningDinner.partnerNamePlaceholder')} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">{t('runningDinner.partnerEmail')}</label>
-                  <input className="form-input" type="email" name="partnerEmail" value={form.partnerEmail} onChange={handleChange} placeholder={t('runningDinner.partnerEmailPlaceholder')} />
-                </div>
-
-                <div className="rd-form-divider">{t('runningDinner.yourAddress')}</div>
-
-                <div className="form-group">
-                  <label className="form-label">{t('runningDinner.country')}</label>
-                  <select className="form-select" name="country" value={form.country} onChange={handleChange}>
-                    {COUNTRY_CODES.map(code => (
-                      <option key={code} value={code}>{t(`countries.${code}`)}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">{t('runningDinner.address')} *</label>
-                  <textarea
-                    className="form-textarea address-textarea"
-                    name="address"
-                    value={form.address}
-                    onChange={handleChange}
-                    placeholder={ADDRESS_PLACEHOLDERS[form.country] || ADDRESS_PLACEHOLDERS.OTHER}
-                    rows={3}
-                    required
-                  />
-                  <small className="form-hint">{t('runningDinner.addressHint')}</small>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">{t('runningDinner.preferredCourse')}</label>
-                  <select className="form-input" name="preferredCourse" value={form.preferredCourse} onChange={handleChange}>
-                    <option value="any">{t('runningDinner.any')}</option>
-                    <option value="appetizer">{t('runningDinner.appetizer')}</option>
-                    <option value="main">{t('runningDinner.main')}</option>
-                    <option value="dessert">{t('runningDinner.dessert')}</option>
-                  </select>
-                </div>
-
-                <div className="form-actions">
-                  <button type="submit" className="btn btn-primary" disabled={submitting}>
-                    {submitting ? t('runningDinner.registering') : t('runningDinner.registerTeam')}
-                  </button>
-                  <button type="button" className="btn btn-outline" onClick={() => setShowRegister(false)}>{t('common.cancel')}</button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Already registered */}
-        {userTeam && (
-          <div className="rd-registered">
-            <Check size={20} />
-            <div>
-              <strong>{t('runningDinner.youAreRegistered')}</strong>
-              <p>{t('runningDinner.team')}: {userTeam.member1Name}{userTeam.member2Name ? ` & ${userTeam.member2Name}` : ''}</p>
-              {userTeam.assignedCourse && (
-                <p>{t('runningDinner.yourCourse')}: <strong>{courseLabel(userTeam.assignedCourse)}</strong></p>
-              )}
-              {userTeam.route?.length > 0 && (
-                <div className="rd-route">
-                  <strong>{t('runningDinner.yourRoute')}:</strong>
-                  {userTeam.route.map((stop, i) => (
-                    <div key={i} className="rd-route-stop">
-                      <span className="rd-route-number">{stop.courseNumber}</span>
-                      <div>
-                        <strong>{courseLabel(stop.courseKey) || stop.courseName}</strong>
-                        {stop.hostTeamId === userTeam.id && <span className="rd-route-host-badge">{t('runningDinner.youCook')}</span>}
-                        <br />
-                        <span className="rd-route-address display-address">{stop.hostAddress}</span>
-                        <br />
-                        <span className="rd-route-time"><Clock size={12} /> {stop.time}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {event.registrationDeadline && <p className="zettel-hint">{t('runningDinner.until', { date: formatDate(event.registrationDeadline) })}</p>}
             </div>
-          </div>
+          ) : (
+          <form className="rd-register-form" onSubmit={handleRegister}>
+            <h2 className="zettel-label">{t('runningDinner.teamRegistration')}</h2>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="rd-partnerName">{t('runningDinner.partnerName')}</label>
+              <input className="form-input" id="rd-partnerName" name="partnerName" value={form.partnerName} onChange={handleChange} placeholder={t('runningDinner.partnerNamePlaceholder')} />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="rd-partnerEmail">{t('runningDinner.partnerEmail')}</label>
+              <input className="form-input" type="email" id="rd-partnerEmail" name="partnerEmail" value={form.partnerEmail} onChange={handleChange} placeholder={t('runningDinner.partnerEmailPlaceholder')} />
+            </div>
+
+            <div className="rd-form-divider">{t('runningDinner.yourAddress')}</div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="rd-country">{t('runningDinner.country')}</label>
+              <select className="form-select" id="rd-country" name="country" value={form.country} onChange={handleChange}>
+                {COUNTRY_CODES.map(code => (
+                  <option key={code} value={code}>{t(`countries.${code}`)}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="rd-address">{t('runningDinner.address')} *</label>
+              <textarea
+                className="form-textarea address-textarea"
+                id="rd-address" name="address"
+                value={form.address}
+                onChange={handleChange}
+                placeholder={ADDRESS_PLACEHOLDERS[form.country] || ADDRESS_PLACEHOLDERS.OTHER}
+                rows={3}
+                required
+              />
+              <small className="form-hint">{t('runningDinner.addressHint')}</small>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="rd-preferredCourse">{t('runningDinner.preferredCourse')}</label>
+              <select className="form-input" id="rd-preferredCourse" name="preferredCourse" value={form.preferredCourse} onChange={handleChange}>
+                <option value="any">{t('runningDinner.any')}</option>
+                <option value="appetizer">{t('runningDinner.appetizer')}</option>
+                <option value="main">{t('runningDinner.main')}</option>
+                <option value="dessert">{t('runningDinner.dessert')}</option>
+              </select>
+            </div>
+
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? t('runningDinner.registering') : t('runningDinner.registerTeam')}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => setShowRegister(false)}>{t('common.cancel')}</button>
+            </div>
+          </form>
+          )
+        ) : (
+          <p className="rd-state">{event.status === 'assigned' ? t('runningDinner.teamsAssigned') : new Date(event.date) < new Date() ? t('runningDinner.over') : t('runningDinner.closedLong')}</p>
         )}
 
-        {/* Teams List */}
-        {teams.length > 0 && (
-          <div className="rd-teams-section">
-            <h3><Users size={18} /> {t('runningDinner.teamsList')} ({teams.length})</h3>
-            <div className="rd-teams-list">
+        {/* The evening as three lines; once teams are assigned, your own route. */}
+        <section className="rd-evening" aria-labelledby="rd-evening-h">
+          <h2 id="rd-evening-h">{route ? t('runningDinner.yourRoute') : t('runningDinner.flow')}</h2>
+          <ol>
+            {(route || courses.map((courseKey, i) => ({ courseKey, time: addMinutes(start, i * duration) }))).map((stop, i) => {
+              const cooking = route && stop.hostTeamId === userTeam.id
+              return (
+                <li key={i} className={cooking ? 'is-yours' : ''}>
+                  <span className="rd-stop-time">{stop.time}</span>
+                  <span>
+                    <strong>{courseLabel(stop.courseKey) || stop.courseName}</strong>
+                    {route
+                      ? <span className="display-address">{cooking ? t('runningDinner.youCook') : stop.hostAddress}</span>
+                      : <span>{t(`runningDinner.flow_${stop.courseKey}`)}</span>}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+          {!route && <p className="zettel-hint">{t('runningDinner.flowNote', { minutes: duration })}</p>}
+        </section>
+
+        {/* Organizer: assign teams once registration has closed */}
+        {isOrganizer && deadlinePassed && event.status === 'registration' && (
+          <section className="rd-assign">
+            <p>{t('runningDinner.assignPlain', { count: teams.length })}{teams.length < 3 && ` ${t('runningDinner.needMinTeams')}`}</p>
+            <button className="btn btn-primary" onClick={handleAssignTeams} disabled={assigning || !canAssign}>
+              {assigning ? t('runningDinner.assigning') : t('runningDinner.assign')}
+            </button>
+          </section>
+        )}
+
+        <section className="zettel-list" aria-labelledby="rd-teams-h">
+          <h2 id="rd-teams-h" className="zettel-label">{t('runningDinner.teamsList')} ({teams.length})</h2>
+          {teams.length === 0 ? <p className="zettel-hint">{t('runningDinner.noTeams')}</p> : (
+            <ul>
+              {/* Names and course only: a team's address is its home. */}
               {teams.map(team => (
-                <div key={team.id} className="rd-team-item">
-                  <div className="rd-team-names">
-                    <strong>{team.member1Name}</strong>
-                    {team.member2Name && <span> & {team.member2Name}</span>}
-                  </div>
-                  <div className="rd-team-info">
-                    <span><MapPin size={12} /> {team.city || (team.address || '').split('\n').slice(-1)[0]}</span>
-                    {team.assignedCourse && (
-                      <span className="rd-team-course">{courseLabel(team.assignedCourse)}</span>
-                    )}
-                  </div>
-                </div>
+                <li key={team.id} className="zettel-row">
+                  <span className="rd-team">{[team.member1Name, team.member2Name].filter(Boolean).join(' & ')}</span>
+                  {team.assignedCourse && <span>{courseLabel(team.assignedCourse)}</span>}
+                </li>
               ))}
-            </div>
-          </div>
-        )}
+            </ul>
+          )}
+        </section>
+        {event.organizerName && <p className="zettel-hint rd-by">{t('runningDinner.organizedBy')} {event.organizerName}</p>}
       </div>
 
       {showLogin && <LoginModal onClose={() => setShowLogin(false)} />}

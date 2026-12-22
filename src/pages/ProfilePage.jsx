@@ -4,14 +4,17 @@ import { deleteUser, GoogleAuthProvider, reauthenticateWithPopup } from 'firebas
 import { db, auth } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { User, Mail, Edit3, Save, X, ChefHat, Star, Calendar, MapPin, ArrowLeft, Camera, Trash2, AlertTriangle, Instagram } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import LoginGate from '../components/LoginGate'
 import { useTranslation } from 'react-i18next'
-import StarRating from '../components/StarRating'
+import { DishImage, DishStage, dishOf } from '../components/Dish'
+import { CUISINE_KEY_BY_VALUE, parseDinnerDate, formatDinnerDate } from '../utils/dinner'
 import { COUNTRY_CODES } from '../utils/countries'
+import { Loading } from '../components/PageStatus'
 
 export default function ProfilePage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { uid } = useParams()
   const { user, updateProfilePhoto } = useAuth()
   const { showToast } = useToast()
@@ -47,6 +50,15 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!profileUid) { setLoading(false); return }
+    // Dev only: /profile?demo&as=me shows an example profile without touching the database.
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) {
+      import('../dev/demoDinners').then((m) => {
+        setProfile(m.demoProfile)
+        setHostedDinners([m.demoDinners()[1], { ...m.demoDinners()[3], date: '2026-11-20' }])
+        setAvgRating('4.5'); setTotalRatings(6); setLoading(false)
+      })
+      return
+    }
 
     const fetchProfile = async () => {
       try {
@@ -304,15 +316,10 @@ export default function ProfilePage() {
     setShowDeleteConfirm(false)
   }
 
-  if (loading) return <div className="loading"><div className="spinner" /></div>
+  if (loading) return <Loading />
 
   if (!profileUid) {
-    return (
-      <div className="empty-state" style={{ paddingTop: 120 }}>
-        <h3>{t('profile.loginRequired')}</h3>
-        <p>{t('profile.loginToSeeProfile')}</p>
-      </div>
-    )
+    return <LoginGate title={t('profile.loginRequired')}>{t('profile.loginToSeeProfile')}</LoginGate>
   }
 
   const displayName = profile?.displayName || t('common.user')
@@ -325,291 +332,158 @@ export default function ProfilePage() {
   const displayAddress = hasNewAddress ? publicLocationLine : legacyAddress
   const displayCountry = profile?.country
 
+  // The left page shows what this person likes to cook or eat.
+  const upcomingFirst = [...hostedDinners].sort((x, y) => (parseDinnerDate(y)?.getTime() || 0) - (parseDinnerDate(x)?.getTime() || 0))
+  const liked = (profile?.cuisinePreferences || []).find((c) => CUISINE_KEY_BY_VALUE[c])
+  const dish = liked ? CUISINE_KEY_BY_VALUE[liked] : upcomingFirst.length > 0 ? dishOf(upcomingFirst[0]) : 'table'
+  const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
+  const set = (key) => (e) => { const { value } = e.target; setForm((prev) => ({ ...prev, [key]: value })) }
+
   return (
-    <div className="profile-page">
-      <button className="detail-back" onClick={() => navigate(-1)}>
-        <ArrowLeft size={18} /> {t('common.back')}
-      </button>
+    <div className="spread spread-profile">
+      <div className="spread-left"><DishStage dishes={[]} active={dish} /></div>
+      <div className="spread-right">
+        <button className="detail-back" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} aria-hidden="true" /> {t('common.back')}
+        </button>
 
-      <div className="profile-header">
-        <div className="profile-avatar-large">
-          {photoURL ? (
-            <img src={photoURL} alt="" />
-          ) : (
-            <div className="profile-avatar-placeholder">
-              <User size={40} />
-            </div>
-          )}
-          {isOwnProfile && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleImageUpload}
-                style={{ display: 'none' }}
-              />
-              <button
-                className="avatar-upload-overlay"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-                title={t('profile.changePhoto')}
-              >
-                {uploading ? (
-                  <div className="spinner-small" />
-                ) : (
-                  <Camera size={18} />
-                )}
-              </button>
-              {photoURL && (
-                <button
-                  className="avatar-delete-btn"
-                  onClick={handleDeletePhoto}
-                  disabled={uploading}
-                  title={t('profile.removePhoto')}
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="profile-header-info">
-          <h1>{displayName}</h1>
-          {profile?.email && isOwnProfile && (
-            <p className="profile-email"><Mail size={14} /> {profile.email}</p>
-          )}
-          {avgRating && (
-            <div className="profile-rating">
-              <Star size={16} fill="#e85d04" stroke="#e85d04" />
-              <span>{avgRating}</span>
-              <span className="rating-count">({t('dinner.ratingCount', { count: totalRatings })})</span>
-            </div>
-          )}
-          {displayAddress && (
-            <div className="profile-location">
-              <MapPin size={14} />
-              <span className="display-address">
-                {displayAddress}
-                {displayCountry && `\n${t(`countries.${displayCountry}`, { defaultValue: displayCountry })}`}
-              </span>
-            </div>
-          )}
-          {profile?.instagram && (
-            <a
-              href={`https://instagram.com/${profile.instagram}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="profile-instagram"
-            >
-              <Instagram size={14} />
-              <span>@{profile.instagram}</span>
-            </a>
-          )}
-          <div className="profile-stats">
-            <div className="profile-stat">
-              <ChefHat size={16} />
-              <span>{t('profile.dinnersHosted', { count: hostedDinners.length })}</span>
-            </div>
+        <header className="person">
+          <div className="person-photo">
+            {photoURL ? <img src={photoURL} alt="" /> : <span aria-hidden="true">{displayName[0]}</span>}
           </div>
-        </div>
+          <div className="person-name">
+            <h1>{displayName}</h1>
+            <p>
+              {[displayAddress && displayAddress.replace(/\n/g, ', '), displayAddress && displayCountry && t(`countries.${displayCountry}`, { defaultValue: displayCountry })].filter(Boolean).join(', ')}
+            </p>
+          </div>
+        </header>
 
-        {isOwnProfile && !editing && (
-          <button className="btn btn-outline profile-edit-btn" onClick={() => setEditing(true)}>
-            <Edit3 size={16} /> {t('profile.edit')}
-          </button>
+        {isOwnProfile && (
+          <div className="person-tools">
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
+            {!editing && <button className="btn btn-primary" onClick={() => setEditing(true)}>{t('profile.edit')}</button>}
+            <button className="btn btn-outline" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+              {uploading ? t('common.saving') : t('profile.changePhoto')}
+            </button>
+            {photoURL && <button className="text-link" onClick={handleDeletePhoto} disabled={uploading}>{t('profile.removePhoto')}</button>}
+          </div>
         )}
-      </div>
 
-      <div className="profile-body">
         {editing ? (
-          <div className="profile-edit-form">
+          <div className="person-form">
             <div className="form-group">
-              <label className="form-label">{t('profile.about')}</label>
-              <textarea
-                className="form-textarea"
-                placeholder={t('profile.aboutPlaceholder')}
-                value={form.bio}
-                onChange={(e) => setForm(prev => ({ ...prev, bio: e.target.value }))}
-                rows={3}
-              />
+              <label className="form-label" htmlFor="p-bio">{t('profile.about')}</label>
+              <textarea id="p-bio" className="form-textarea" placeholder={t('profile.aboutPlaceholder')} value={form.bio} onChange={set('bio')} rows={3} />
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">{t('profile.country')}</label>
-                <select
-                  className="form-select"
-                  value={form.country}
-                  onChange={(e) => setForm(prev => ({ ...prev, country: e.target.value }))}
-                >
-                  {COUNTRY_CODES.map(code => (
-                    <option key={code} value={code}>{t(`countries.${code}`)}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">{t('profile.postalCode')} <span className="required">*</span></label>
-                <input
-                  className="form-input"
-                  type="text"
-                  placeholder={t('profile.postalCodePlaceholder')}
-                  value={form.postalCode}
-                  onChange={(e) => setForm(prev => ({ ...prev, postalCode: e.target.value }))}
-                  required
-                />
+                <label className="form-label" htmlFor="p-plz">{t('profile.postalCode')} <span className="required">*</span></label>
+                <input id="p-plz" className="form-input" type="text" placeholder={t('profile.postalCodePlaceholder')} value={form.postalCode} onChange={set('postalCode')} required />
               </div>
               <div className="form-group">
-                <label className="form-label">{t('profile.city')} <span className="required">*</span></label>
-                <input
-                  className="form-input"
-                  type="text"
-                  placeholder={t('profile.cityPlaceholder')}
-                  value={form.city}
-                  onChange={(e) => setForm(prev => ({ ...prev, city: e.target.value }))}
-                  required
-                />
+                <label className="form-label" htmlFor="p-city">{t('profile.city')} <span className="required">*</span></label>
+                <input id="p-city" className="form-input" type="text" placeholder={t('profile.cityPlaceholder')} value={form.city} onChange={set('city')} required />
               </div>
             </div>
             <div className="form-group">
-              <label className="form-label">{t('profile.street')}</label>
-              <input
-                className="form-input"
-                type="text"
-                placeholder={t('profile.streetPlaceholder')}
-                value={form.street}
-                onChange={(e) => setForm(prev => ({ ...prev, street: e.target.value }))}
-              />
+              <label className="form-label" htmlFor="p-country">{t('profile.country')}</label>
+              <select id="p-country" className="form-select" value={form.country} onChange={set('country')}>
+                {COUNTRY_CODES.map(code => (<option key={code} value={code}>{t(`countries.${code}`)}</option>))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="p-street">{t('profile.street')}</label>
+              <input id="p-street" className="form-input" type="text" placeholder={t('profile.streetPlaceholder')} value={form.street} onChange={set('street')} />
               <small className="form-hint">{t('profile.addressPrivacyHint')}</small>
-              {legacyAddress && !form.city && !form.postalCode && (
-                <small className="form-hint" style={{ display: 'block', marginTop: 6, color: 'var(--color-text-light)' }}>
-                  {t('profile.legacyAddressNotice')}
-                </small>
-              )}
+              {legacyAddress && !form.city && !form.postalCode && <small className="form-hint">{t('profile.legacyAddressNotice')}</small>}
             </div>
             <div className="form-group">
-              <label className="form-label"><Instagram size={14} /> {t('profile.instagram')}</label>
+              <label className="form-label" htmlFor="p-insta">{t('profile.instagram')}</label>
               <div className="instagram-input-wrapper">
                 <span className="instagram-input-prefix">@</span>
-                <input
-                  className="form-input instagram-input"
-                  placeholder="your_username"
-                  value={form.instagram}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/[^a-zA-Z0-9._]/g, '')
-                    setForm(prev => ({ ...prev, instagram: val }))
-                  }}
-                />
+                <input id="p-insta" className="form-input instagram-input" placeholder={t('profile.instagramPlaceholder')} value={form.instagram}
+                  onChange={(e) => { const val = e.target.value.replace(/[^a-zA-Z0-9._]/g, ''); setForm(prev => ({ ...prev, instagram: val })) }} />
               </div>
               <small className="form-hint">{t('profile.instagramHint')}</small>
             </div>
             <div className="form-group">
-              <label className="form-label">{t('profile.allergies')}</label>
-              <input
-                className="form-input"
-                placeholder={t('profile.allergiesPlaceholder')}
-                value={form.allergies}
-                onChange={(e) => setForm(prev => ({ ...prev, allergies: e.target.value }))}
-              />
+              <label className="form-label" htmlFor="p-allergies">{t('profile.allergies')}</label>
+              <input id="p-allergies" className="form-input" placeholder={t('profile.allergiesPlaceholder')} value={form.allergies} onChange={set('allergies')} />
               <small className="form-hint">{t('profile.commaSeparated')}</small>
             </div>
             <div className="form-group">
-              <label className="form-label">{t('profile.cuisinePrefs')}</label>
-              <input
-                className="form-input"
-                placeholder={t('profile.cuisinePrefsPlaceholder')}
-                value={form.cuisinePreferences}
-                onChange={(e) => setForm(prev => ({ ...prev, cuisinePreferences: e.target.value }))}
-              />
+              <label className="form-label" htmlFor="p-cuisines">{t('profile.cuisinePrefs')}</label>
+              <input id="p-cuisines" className="form-input" placeholder={t('profile.cuisinePrefsPlaceholder')} value={form.cuisinePreferences} onChange={set('cuisinePreferences')} />
               <small className="form-hint">{t('profile.commaSeparated')}</small>
             </div>
-            <div className="profile-edit-actions">
-              <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-                <Save size={16} /> {saving ? t('common.saving') : t('common.save')}
-              </button>
-              <button className="btn btn-outline" onClick={() => setEditing(false)}>
-                <X size={16} /> {t('common.cancel')}
-              </button>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-large" onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
+              <button className="btn btn-outline btn-large" onClick={() => setEditing(false)}>{t('common.cancel')}</button>
             </div>
           </div>
         ) : (
           <>
-            {profile?.bio && (
-              <div className="profile-section">
-                <h3>{t('profile.about')}</h3>
-                <p>{profile.bio}</p>
-              </div>
-            )}
-
-            {profile?.allergies?.length > 0 && (
-              <div className="profile-section">
-                <h3>{t('profile.allergies')}</h3>
-                <div className="profile-tags">
-                  {profile.allergies.map((a, i) => (
-                    <span key={i} className="profile-tag allergy-tag">{a}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {profile?.cuisinePreferences?.length > 0 && (
-              <div className="profile-section">
-                <h3>{t('profile.cuisinePrefs')}</h3>
-                <div className="profile-tags">
-                  {profile.cuisinePreferences.map((c, i) => (
-                    <span key={i} className="profile-tag cuisine-tag">{c}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-
+            {profile?.bio && <p className="person-bio">{profile.bio}</p>}
             {!profile?.bio && !profile?.allergies?.length && !profile?.cuisinePreferences?.length && isOwnProfile && (
-              <div className="profile-empty">
-                <p>{t('profile.empty')}</p>
-              </div>
+              <p className="person-bio person-bio-empty">{t('profile.empty')}</p>
             )}
+            <dl className="zettel-facts">
+              {profile?.cuisinePreferences?.length > 0 && (
+                <div className="zettel-fact"><dt>{t('profile.likes')}</dt><dd>{profile.cuisinePreferences.join(', ')}</dd></div>
+              )}
+              {profile?.allergies?.length > 0 && (
+                <div className="zettel-fact"><dt>{t('profile.avoids')}</dt><dd>{profile.allergies.join(', ')}</dd></div>
+              )}
+              {avgRating && (
+                <div className="zettel-fact">
+                  <dt>{t('dinner.rating')}</dt>
+                  <dd>{t('dinner.ratingOf', { stars: Number(avgRating).toLocaleString(locale, { minimumFractionDigits: 1 }) })}, {t('dinner.ratingCount', { count: totalRatings })}</dd>
+                </div>
+              )}
+              {profile?.instagram && (
+                <div className="zettel-fact">
+                  <dt>Instagram</dt>
+                  <dd><a href={`https://instagram.com/${profile.instagram}`} target="_blank" rel="noopener noreferrer" className="zettel-host" data-guide="instagram">@{profile.instagram}</a></dd>
+                </div>
+              )}
+              {profile?.email && isOwnProfile && (
+                <div className="zettel-fact"><dt>{t('profile.email')}</dt><dd>{profile.email}</dd></div>
+              )}
+            </dl>
           </>
         )}
 
-        {hostedDinners.length > 0 && (
-          <div className="profile-section">
-            <h3><ChefHat size={18} /> {t('profile.hostedDinners')}</h3>
-            <div className="profile-dinners-list">
-              {hostedDinners.map(d => (
-                <Link key={d.id} to={`/dinner/${d.id}`} className="profile-dinner-item">
-                  <div className="profile-dinner-info">
-                    <strong>{d.title}</strong>
-                    <span className="profile-dinner-meta">
-                      <Calendar size={12} /> {d.date} · <MapPin size={12} /> {d.location}
-                    </span>
-                  </div>
-                  <span className="profile-dinner-cuisine">{d.cuisine}</span>
-                </Link>
+        {hostedDinners.length > 0 && !editing && (
+          <section className="zettel-list" aria-labelledby="p-hosted">
+            <h2 id="p-hosted" className="zettel-label">{isOwnProfile ? t('profile.dinnersMine') : t('profile.dinnersAt', { name: displayName })}</h2>
+            <ul>
+              {upcomingFirst.map(d => (
+                <li key={d.id} className="cooked">
+                  <Link to={`/dinner/${d.id}`}>
+                    <span className="cooked-photo"><DishImage dish={dishOf(d)} alt="" sizes="110px" /></span>
+                    <span><strong>{d.title}</strong>{[formatDinnerDate(d, i18n.language), d.location].filter(Boolean).join(', ')}</span>
+                  </Link>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </section>
         )}
-        {isOwnProfile && (
-          <div className="profile-danger-zone">
-            <h3><AlertTriangle size={16} /> {t('profile.dangerZone')}</h3>
+
+        {isOwnProfile && !editing && (
+          <section className="person-leave">
             {!showDeleteConfirm ? (
-              <button className="btn btn-danger" onClick={() => setShowDeleteConfirm(true)}>
-                <Trash2 size={16} /> {t('profile.deleteAccount')}
-              </button>
+              <button className="my-row-delete" onClick={() => setShowDeleteConfirm(true)}>{t('profile.deleteAccount')}</button>
             ) : (
-              <div className="profile-delete-confirm">
+              <>
                 <p>{t('profile.deleteConfirm')}</p>
                 <div className="form-actions">
-                  <button className="btn btn-danger" onClick={handleDeleteAccount} disabled={deleting}>
-                    {deleting ? t('profile.deleting') : t('profile.deleteFinal')}
-                  </button>
+                  <button className="btn btn-danger" onClick={handleDeleteAccount} disabled={deleting}>{deleting ? t('profile.deleting') : t('profile.deleteFinal')}</button>
                   <button className="btn btn-outline" onClick={() => setShowDeleteConfirm(false)}>{t('common.cancel')}</button>
                 </div>
-              </div>
+              </>
             )}
-          </div>
+          </section>
         )}
       </div>
     </div>

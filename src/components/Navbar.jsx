@@ -1,9 +1,19 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { UtensilsCrossed, LogOut, Compass, Utensils, Globe } from 'lucide-react'
+import { UtensilsCrossed, LogOut, Globe, Menu, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import LoginModal from './LoginModal'
+import { switchGuide, useGuideOff } from './Guide'
+
+// One definition for the desktop row and the mobile menu.
+const NAV_ITEMS = [
+  { to: '/', label: 'navbar.discover' },
+  { to: '/stöbern', label: 'navbar.browse' },
+  { to: '/running-dinner', label: 'navbar.runningDinner' },
+  { to: '/create', label: 'navbar.host', inMenuOnly: true },
+  { to: '/my-dinners', label: 'navbar.myDinners' },
+]
 
 export default function Navbar() {
   const { t, i18n } = useTranslation()
@@ -13,6 +23,7 @@ export default function Navbar() {
   const [langOpen, setLangOpen] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
+  const guideOff = useGuideOff()
   const menuRef = useRef(null)
   const langRef = useRef(null)
 
@@ -29,8 +40,18 @@ export default function Navbar() {
         setLangOpen(false)
       }
     }
+    function handleKey(e) {
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        setLangOpen(false)
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
   }, [])
 
   const changeLanguage = (lng) => {
@@ -43,64 +64,26 @@ export default function Navbar() {
     <>
       <nav className="navbar">
         <div className="navbar-inner">
-          <div className="navbar-logo-wrapper" ref={menuRef}>
-            <button
-              className="navbar-logo"
-              onClick={() => setMenuOpen(!menuOpen)}
-              aria-label={t('navbar.openMenu')}
-            >
-              <div className="navbar-logo-icon">
-                <UtensilsCrossed size={22} />
-              </div>
-              <span className="navbar-logo-text">Never Eat Alone</span>
-            </button>
-            {menuOpen && (
-              <div className="logo-dropdown">
-                <NavLink to="/" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
-                  {t('navbar.discover')}
-                </NavLink>
-                <NavLink to="/create" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
-                  {t('navbar.host')}
-                </NavLink>
-                <NavLink to="/my-dinners" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
-                  {t('navbar.myDinners')}
-                </NavLink>
-                <NavLink to="/stöbern" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
-                  <Compass size={16} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-                  {t('navbar.browse')}
-                </NavLink>
-                <NavLink to="/running-dinner" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
-                  <Utensils size={16} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-                  {t('navbar.runningDinner')}
-                </NavLink>
-                {user && (
-                  <NavLink to="/profile" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
-                    {t('navbar.myProfile')}
-                  </NavLink>
-                )}
-              </div>
-            )}
-          </div>
+          <NavLink to="/" className="navbar-logo" aria-label="Never Eat Alone">
+            <span className="navbar-logo-icon">
+              <UtensilsCrossed size={20} aria-hidden="true" />
+            </span>
+            <span className="navbar-logo-text">Never Eat Alone</span>
+          </NavLink>
 
           <div className="navbar-links">
-            <NavLink to="/" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
-              {t('navbar.discover')}
-            </NavLink>
-            <NavLink to="/stöbern" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
-              {t('navbar.browse')}
-            </NavLink>
-            <NavLink to="/create" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
-              {t('navbar.host')}
-            </NavLink>
-            <NavLink to="/my-dinners" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
-              {t('navbar.myDinners')}
-            </NavLink>
+            {NAV_ITEMS.filter((item) => !item.inMenuOnly).map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => `navbar-link sweep ${isActive ? 'active' : ''}`}>
+                {t(item.label)}
+              </NavLink>
+            ))}
           </div>
 
           <div className="navbar-right">
             <div className="language-switcher" ref={langRef}>
               <button
                 className="language-btn"
+                aria-expanded={langOpen}
                 onClick={() => setLangOpen(!langOpen)}
                 aria-label={t('navbar.language')}
                 title={t('navbar.language')}
@@ -122,6 +105,9 @@ export default function Navbar() {
                   >
                     English
                   </button>
+                  <button className="language-option guide-option" onClick={() => { switchGuide(!guideOff); setLangOpen(false) }}>
+                    {guideOff ? t('guide.on') : t('guide.off')}
+                  </button>
                 </div>
               )}
             </div>
@@ -133,24 +119,61 @@ export default function Navbar() {
                       <img src={profilePhoto} alt="" className="user-avatar" />
                     ) : (
                       <div className="user-avatar" style={{
-                        background: 'var(--color-primary-bg)',
+                        background: 'var(--slip)',
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        color: 'var(--color-primary)', fontWeight: 600, fontSize: '0.85rem'
+                        color: 'var(--ink)', fontWeight: 800, fontSize: '0.85rem'
                       }}>
                         {user.displayName?.[0] || user.email?.[0] || '?'}
                       </div>
                     )}
                     <span className="user-name">{user.displayName || t('common.user')}</span>
                   </div>
-                  <button className="btn-logout" onClick={logout}>
-                    <LogOut size={16} />
+                  <button className="btn-logout" onClick={logout} aria-label={t('common.logout')}>
+                    <LogOut size={16} aria-hidden="true" />
                     <span className="logout-text">{t('common.logout')}</span>
                   </button>
                 </>
               ) : (
-                <button className="btn btn-primary" onClick={() => setShowLogin(true)}>
+                <button className="btn btn-outline navbar-login" onClick={() => setShowLogin(true)}>
                   {t('common.login')}
                 </button>
+              )}
+            </div>
+            <NavLink to="/create" className="btn btn-primary navbar-host">{t('discover.hostDinner')}</NavLink>
+            <div className="navbar-menu-wrapper" ref={menuRef}>
+              <button
+                type="button"
+                className="navbar-menu-btn"
+                onClick={() => setMenuOpen(!menuOpen)}
+                aria-expanded={menuOpen}
+                aria-controls="navbar-menu"
+              >
+                {menuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+                {t('navbar.menu')}
+              </button>
+              {menuOpen && (
+                <div className="logo-dropdown" id="navbar-menu">
+                  {NAV_ITEMS.map((item) => (
+                    <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
+                      {t(item.label)}
+                    </NavLink>
+                  ))}
+                  {user ? (
+                    <>
+                      <NavLink to="/profile" className={({ isActive }) => `logo-dropdown-link ${isActive ? 'active' : ''}`}>
+                        {t('navbar.myProfile')}
+                      </NavLink>
+                      {/* On phones the header has no room for the logout button; it lives here instead. */}
+                      <button type="button" className="logo-dropdown-link logo-dropdown-login" onClick={() => { setMenuOpen(false); logout() }}>
+                        {t('common.logout')}
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="logo-dropdown-link logo-dropdown-login" onClick={() => { setMenuOpen(false); setShowLogin(true) }}>
+                      {t('common.login')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>

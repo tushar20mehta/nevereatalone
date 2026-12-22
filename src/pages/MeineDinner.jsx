@@ -1,29 +1,77 @@
 import { useState, useEffect } from 'react'
-import { collection, query, where, orderBy, onSnapshot, doc, deleteDoc, updateDoc, arrayRemove } from 'firebase/firestore'
+import { collection, query, where, orderBy, onSnapshot, doc, getDoc, deleteDoc, updateDoc, arrayRemove } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
-import { Plus, UtensilsCrossed, Trash2, Users, X, ChevronDown, ChevronUp, Clock } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Plus, UtensilsCrossed, Trash2, X, ChevronDown, ChevronUp, Clock } from 'lucide-react'
+import { useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import LoginModal from '../components/LoginModal'
-import { isPastDinner } from '../utils/dinner'
+import LoginGate from '../components/LoginGate'
+import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
+import Seats from '../components/Seats'
+import { DishImage, dishOf } from '../components/Dish'
+import { Loading } from '../components/PageStatus'
 
 export default function MeineDinner() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [tab, setTab] = useState('hosted')
   const [timeTab, setTimeTab] = useState('upcoming')
   const [hostedDinners, setHostedDinners] = useState([])
   const [joinedDinners, setJoinedDinners] = useState([])
+  const [savedDinners, setSavedDinners] = useState([])
   const [loading, setLoading] = useState(true)
-  const [showLogin, setShowLogin] = useState(false)
   const [expandedDinner, setExpandedDinner] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [deletingPast, setDeletingPast] = useState(false)
+  const [guestNames, setGuestNames] = useState({})
+  const isDemo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')
+
+  // Names for the guest list of the dinner that is open, so a host never removes "Gast 2".
+  useEffect(() => {
+    if (!expandedDinner) return
+    const dinner = hostedDinners.find((d) => d.id === expandedDinner)
+    const missing = (dinner?.guests || []).filter((uid) => !(uid in guestNames))
+    if (missing.length === 0) return
+    let cancelled = false
+    const load = async () => {
+      const found = {}
+      if (import.meta.env.DEV && isDemo) {
+        const m = await import('../dev/demoDinners')
+        missing.forEach((uid) => { found[uid] = m.demoProfiles[uid]?.displayName || '' })
+      } else {
+        for (const uid of missing) {
+          try {
+            const snap = await getDoc(doc(db, 'users', uid))
+            found[uid] = snap.exists() ? (snap.data().displayName || '') : ''
+          } catch {
+            found[uid] = ''
+          }
+        }
+      }
+      if (!cancelled) setGuestNames((prev) => ({ ...prev, ...found }))
+    }
+    load()
+    return () => { cancelled = true }
+  }, [expandedDinner, hostedDinners])
 
   useEffect(() => {
     if (!user) { setLoading(false); return }
+    // Dev only: /my-dinners?demo&as=guest shows example rows. Stripped from production builds.
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) {
+      import('../dev/demoDinners').then((m) => {
+        if (new URLSearchParams(window.location.search).get('demo') === 'empty') { setLoading(false); return }
+        const all = m.demoDinners()
+        setHostedDinners([
+          { ...all[1], hostId: user.uid, pendingGuests: ['p1', 'p2'] },
+          { ...m.demoDinner('demo-3', 'past'), hostId: user.uid },
+        ])
+        setJoinedDinners([{ ...all[0], guests: [...all[0].guests, user.uid] }])
+        setSavedDinners([all[2]])
+        setLoading(false)
+      })
+      return undefined
+    }
 
     const unsubHosted = onSnapshot(
       query(collection(db, 'dinners'), where('hostId', '==', user.uid), orderBy('createdAt', 'desc')),
@@ -35,7 +83,19 @@ export default function MeineDinner() {
       (snap) => { setJoinedDinners(snap.docs.map((d) => ({ id: d.id, ...d.data() }))) }
     )
 
-    return () => { unsubHosted(); unsubJoined() }
+    // What was saved while browsing (Stöbern keeps the ids on the user).
+    let cancelled = false
+    const loadSaved = async () => {
+      try {
+        const me = await getDoc(doc(db, 'users', user.uid))
+        const ids = me.exists() ? (me.data().likedDinners || []) : []
+        const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, 'dinners', id)).catch(() => null)))
+        if (!cancelled) setSavedDinners(snaps.filter((s) => s?.exists()).map((s) => ({ id: s.id, ...s.data() })))
+      } catch { /* nothing saved yet */ }
+    }
+    loadSaved()
+
+    return () => { cancelled = true; unsubHosted(); unsubJoined() }
   }, [user])
 
   const handleDelete = async (dinnerId) => {
@@ -62,8 +122,8 @@ export default function MeineDinner() {
     setDeletingPast(false)
   }
 
-  const handleRemoveGuest = async (dinnerId, guestId) => {
-    if (!window.confirm(t('myDinners.confirmRemoveGuest'))) return
+  const handleRemoveGuest = async (dinnerId, guestId, name) => {
+    if (!window.confirm(t('myDinners.confirmRemoveGuest', { name }))) return
     try {
       await updateDoc(doc(db, 'dinners', dinnerId), { guests: arrayRemove(guestId) })
     } catch (err) {
@@ -71,72 +131,113 @@ export default function MeineDinner() {
     }
   }
 
-  if (!user) {
-    return (
-      <div className="empty-state" style={{ paddingTop: 120 }}>
-        <div className="empty-state-icon"><UtensilsCrossed size={32} /></div>
-        <h3>{t('myDinners.loginRequired')}</h3>
-        <p>{t('myDinners.loginToSee')}</p>
-        <button className="btn btn-primary" onClick={() => setShowLogin(true)}>{t('common.login')}</button>
-        {showLogin && <LoginModal onClose={() => setShowLogin(false)} />}
-      </div>
-    )
+  const handleForget = async (dinnerId) => {
+    try {
+      if (!isDemo) await updateDoc(doc(db, 'users', user.uid), { likedDinners: arrayRemove(dinnerId) })
+      setSavedDinners((prev) => prev.filter((d) => d.id !== dinnerId))
+    } catch (err) {
+      alert(t('myDinners.removeError'))
+    }
   }
 
-  const currentDinnersRaw = tab === 'hosted' ? hostedDinners : joinedDinners
+  if (!user) {
+    return <LoginGate title={t('myDinners.loginRequired')}>{t('myDinners.loginToSee')}</LoginGate>
+  }
+
+  const currentDinnersRaw = tab === 'hosted' ? hostedDinners : tab === 'joined' ? joinedDinners : savedDinners
   const upcomingDinners = currentDinnersRaw.filter((d) => !isPastDinner(d))
   const pastDinners = currentDinnersRaw.filter((d) => isPastDinner(d))
 
-  const renderDinnerCard = (dinner, isPast) => (
-    <div key={dinner.id} className={`managed-dinner-card ${isPast ? 'past-dinner' : ''}`}>
-      <div className="managed-dinner-header" onClick={() => navigate(`/dinner/${dinner.id}`)}>
-        <div className="managed-dinner-info">
-          <div className="managed-dinner-badges">
-            <span className="dinner-card-cuisine">{dinner.cuisine}</span>
-            {isPast && <span className="past-badge"><Clock size={12} /> {t('myDinners.past')}</span>}
-          </div>
-          <h3>{dinner.title}</h3>
-          <p>{dinner.date} {dinner.time && t('myDinners.at', { time: dinner.time })} • {dinner.location}</p>
-        </div>
-      </div>
+  const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
 
-      {tab === 'hosted' && (
-        <div className="managed-dinner-actions">
-          <button
-            className="managed-guests-toggle"
-            onClick={() => setExpandedDinner(expandedDinner === dinner.id ? null : dinner.id)}
-          >
-            <Users size={16} /> {t('myDinners.guests')} ({(dinner.guests || []).length}/{dinner.maxGuests})
-            {expandedDinner === dinner.id ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
-          <button
-            className="btn-delete"
-            onClick={() => handleDelete(dinner.id)}
-            disabled={deleting === dinner.id}
-          >
-            <Trash2 size={16} /> {deleting === dinner.id ? t('common.deleting') : t('common.delete')}
-          </button>
-        </div>
-      )}
-
-      {tab === 'hosted' && expandedDinner === dinner.id && (
-        <div className="managed-guests-list">
-          {(dinner.guests || []).length === 0 ? (
-            <p className="managed-guests-empty">{t('myDinners.noGuests')}</p>
+  const renderDinnerCard = (dinner, isPast) => {
+    const when = parseDinnerDate(dinner)
+    const max = Number(dinner.maxGuests) || 0
+    const taken = (dinner.guests || []).length
+    const pending = (dinner.pendingGuests || []).length
+    const open = expandedDinner === dinner.id
+    return (
+      <li key={dinner.id} className={`rd-row my-row${isPast ? '' : ' is-open'}`}>
+        <div className="my-row-dish"><DishImage dish={dishOf(dinner)} alt="" sizes="160px" /></div>
+        <div className="rd-row-day">
+          {when ? (
+            <>
+              <span className="rd-row-wd">{when.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')}</span>
+              <span className="rd-row-date">{when.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            </>
           ) : (
-            (dinner.guests || []).map((guestId, i) => (
-              <div key={guestId} className="managed-guest-item">
-                <span>{t('myDinners.guest')} {i + 1}</span>
-                <button className="btn-remove-guest" onClick={() => handleRemoveGuest(dinner.id, guestId)}>
-                  <X size={14} /> {t('myDinners.remove')}
-                </button>
-              </div>
-            ))
+            <span className="rd-row-date">{dinner.date ? String(dinner.date) : ''}</span>
           )}
         </div>
-      )}
-    </div>
-  )
+        <div className="rd-row-what">
+          <Link to={`/dinner/${dinner.id}`} className="rd-row-title sweep">{dinner.title}</Link>
+          <p className="rd-row-meta">
+            {[dinnerTime(dinner) && t('dinner.timeAt', { time: dinnerTime(dinner) }), dinner.location, CUISINE_KEY_BY_VALUE[dinner.cuisine] ? t(`discover.cuisines.${CUISINE_KEY_BY_VALUE[dinner.cuisine]}`) : dinner.cuisine].filter(Boolean).join(' · ')}
+          </p>
+          {tab === 'hosted' && !isPast && pending > 0 && (
+            <Link to={`/dinner/${dinner.id}`} className="my-row-pending">
+              <mark>{t('myDinners.pendingCount', { count: pending })}</mark>
+            </Link>
+          )}
+        </div>
+        <div className="rd-row-status">
+          {isPast ? (
+            <span className="rd-row-pen">{t('dinner.pastNote')}</span>
+          ) : max > 0 && (
+            <Seats
+              max={max}
+              taken={taken}
+              label={t('discover.seatsLabel', { free: Math.max(0, max - taken), max })}
+            />
+          )}
+          {tab === 'saved' && (
+            <button type="button" className="my-row-toggle" onClick={() => handleForget(dinner.id)}>{t('myDinners.forget')}</button>
+          )}
+          {tab === 'hosted' && (
+            <div className="my-row-actions">
+              <button
+                type="button"
+                className="my-row-toggle sweep"
+                aria-expanded={open}
+                onClick={() => setExpandedDinner(open ? null : dinner.id)}
+              >
+                {t('myDinners.guests')} ({taken}/{dinner.maxGuests})
+                {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                className="my-row-delete"
+                onClick={() => handleDelete(dinner.id)}
+                disabled={deleting === dinner.id}
+              >
+                <Trash2 size={16} aria-hidden="true" /> {deleting === dinner.id ? t('common.deleting') : t('common.delete')}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {tab === 'hosted' && open && (
+          <div className="my-row-guests">
+            {taken === 0 ? (
+              <p>{t('myDinners.noGuests')}</p>
+            ) : (
+              (dinner.guests || []).map((guestId, i) => {
+                const name = guestNames[guestId] || `${t('myDinners.guest')} ${i + 1}`
+                return (
+                  <div key={guestId} className="my-row-guest">
+                    <Link to={`/profile/${guestId}`} className="my-row-guest-name sweep">{name}</Link>
+                    <button type="button" className="my-row-delete" onClick={() => handleRemoveGuest(dinner.id, guestId, name)}>
+                      <X size={14} aria-hidden="true" /> {t('myDinners.remove')}
+                    </button>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        )}
+      </li>
+    )
+  }
 
   return (
     <div className="my-dinners-page">
@@ -144,18 +245,21 @@ export default function MeineDinner() {
       <p>{t('myDinners.subtitle')}</p>
 
       <div className="my-dinners-tabs">
-        <button className={`my-dinners-tab ${tab === 'hosted' ? 'active' : ''}`} onClick={() => setTab('hosted')}>{t('myDinners.hosted')} ({hostedDinners.length})</button>
-        <button className={`my-dinners-tab ${tab === 'joined' ? 'active' : ''}`} onClick={() => setTab('joined')}>{t('myDinners.joined')} ({joinedDinners.length})</button>
+        <button aria-pressed={tab === 'hosted'} className={`my-dinners-tab ${tab === 'hosted' ? 'active' : ''}`} onClick={() => setTab('hosted')}>{t('myDinners.hosted')} ({hostedDinners.length})</button>
+        <button aria-pressed={tab === 'joined'} className={`my-dinners-tab ${tab === 'joined' ? 'active' : ''}`} onClick={() => setTab('joined')}>{t('myDinners.joined')} ({joinedDinners.length})</button>
+        <button aria-pressed={tab === 'saved'} className={`my-dinners-tab ${tab === 'saved' ? 'active' : ''}`} onClick={() => setTab('saved')}>{t('myDinners.saved')} ({savedDinners.length})</button>
       </div>
 
       <div className="my-dinners-tabs my-dinners-time-tabs">
         <button
+          aria-pressed={timeTab === 'upcoming'}
           className={`my-dinners-tab ${timeTab === 'upcoming' ? 'active' : ''}`}
           onClick={() => setTimeTab('upcoming')}
         >
           {t('myDinners.upcomingTab')} ({upcomingDinners.length})
         </button>
         <button
+          aria-pressed={timeTab === 'past'}
           className={`my-dinners-tab ${timeTab === 'past' ? 'active' : ''}`}
           onClick={() => setTimeTab('past')}
         >
@@ -164,7 +268,7 @@ export default function MeineDinner() {
       </div>
 
       {loading ? (
-        <div className="loading"><div className="spinner" /></div>
+        <Loading />
       ) : (() => {
         const visibleDinners = timeTab === 'upcoming' ? upcomingDinners : pastDinners
         if (visibleDinners.length === 0) {
@@ -179,16 +283,16 @@ export default function MeineDinner() {
           return (
             <div className="empty-state">
               <div className="empty-state-icon"><UtensilsCrossed size={32} /></div>
-              <h3>{tab === 'hosted' ? t('myDinners.noHosted') : t('myDinners.noJoined')}</h3>
-              <p>{tab === 'hosted' ? t('myDinners.createFirst') : t('myDinners.discoverNearby')}</p>
-              <button className="btn btn-primary" onClick={() => navigate(tab === 'hosted' ? '/create' : '/')}>
-                <Plus size={18} />{tab === 'hosted' ? t('myDinners.createDinner') : t('myDinners.discoverDinner')}
+              <h3>{tab === 'hosted' ? t('myDinners.noHosted') : tab === 'joined' ? t('myDinners.noJoined') : t('myDinners.noSaved')}</h3>
+              <p>{tab === 'hosted' ? t('myDinners.createFirst') : tab === 'joined' ? t('myDinners.discoverNearby') : t('myDinners.saveHint')}</p>
+              <button className="btn btn-primary" onClick={() => navigate(tab === 'hosted' ? '/create' : tab === 'joined' ? '/' : '/stöbern')}>
+                {tab === 'hosted' && <Plus size={18} aria-hidden="true" />}{tab === 'hosted' ? t('myDinners.createDinner') : tab === 'joined' ? t('myDinners.discoverDinner') : t('navbar.browse')}
               </button>
             </div>
           )
         }
         return (
-          <div className="managed-dinners-list">
+          <div className="my-rows">
             {timeTab === 'past' && tab === 'hosted' && pastDinners.length > 0 && (
               <div className="past-dinners-header">
                 <button
@@ -201,7 +305,9 @@ export default function MeineDinner() {
                 </button>
               </div>
             )}
-            {visibleDinners.map((dinner) => renderDinnerCard(dinner, timeTab === 'past'))}
+            <ol className="rd-list">
+              {visibleDinners.map((dinner) => renderDinnerCard(dinner, timeTab === 'past'))}
+            </ol>
           </div>
         )
       })()}

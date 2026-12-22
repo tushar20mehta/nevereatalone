@@ -2,13 +2,19 @@ import { useState } from 'react'
 import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
-import { useNavigate } from 'react-router-dom'
-import { ChefHat } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
+import { DishStage, DISH_KEYS } from '../components/Dish'
+import { CUISINE_VALUES } from '../utils/dinner'
 
 const CUISINES = ['Italienisch','Asiatisch','Deutsch','Mexikanisch','Indisch','Mediterran','Vegetarisch']
 const CUISINE_KEYS = { 'Italienisch': 'italian', 'Asiatisch': 'asian', 'Deutsch': 'german', 'Mexikanisch': 'mexican', 'Indisch': 'indian', 'Mediterran': 'mediterranean', 'Vegetarisch': 'vegetarian' }
+
+function todayISO() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export default function Hosten() {
   const { t } = useTranslation()
@@ -16,9 +22,16 @@ export default function Hosten() {
   const navigate = useNavigate()
   const [showLogin, setShowLogin] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  // A plan line links here with its day (?date=YYYY-MM-DD); past or malformed dates are ignored.
+  const [searchParams] = useSearchParams()
+  const wantedDate = searchParams.get('date') || ''
+  const startDate = /^\d{4}-\d{2}-\d{2}$/.test(wantedDate) && wantedDate >= todayISO() ? wantedDate : ''
+  // The homepage links here with a cuisine (?cuisine=italian).
+  const wantedCuisine = searchParams.get('cuisine') || ''
+  const startCuisine = DISH_KEYS.includes(wantedCuisine) ? CUISINE_VALUES[wantedCuisine] : ''
   const [form, setForm] = useState({
-    title:'', description:'', date:'', time:'19:00',
-    location:'', address:'', cuisine:'', maxGuests:4,
+    title:'', description:'', date: startDate, time:'19:00',
+    location:'', address:'', cuisine: startCuisine, maxGuests:4,
     approvalRequired: false
   })
 
@@ -64,57 +77,60 @@ export default function Hosten() {
     }
   }
 
+  const dish = CUISINE_KEYS[form.cuisine] || 'table'
+
   return (
-    <div className="create-page">
-      <div className="create-header-icon"><ChefHat size={28}/></div>
+    <div className="spread spread-form">
+      <div className="spread-left"><DishStage dishes={DISH_KEYS} active={dish} caption={t(`home.dishes.${dish}`)} /></div>
+      <div className="spread-right create-page">
       <h1>{t('host.title')}</h1>
       <p>{t('host.subtitle')}</p>
 
       <form onSubmit={handleSubmit}>
         <div className="form-group">
-          <label className="form-label">{t('host.dinnerTitle')} <span className="required">*</span></label>
-          <input className="form-input" type="text" name="title" placeholder={t('host.dinnerTitlePlaceholder')} value={form.title} onChange={handleChange} required/>
+          <label className="form-label" htmlFor="host-title">{t('host.dinnerTitle')} <span className="required">*</span></label>
+          <input className="form-input" type="text" id="host-title" name="title" placeholder={t('host.dinnerTitlePlaceholder')} value={form.title} onChange={handleChange} required/>
         </div>
 
         <div className="form-group">
-          <label className="form-label">{t('host.description')}</label>
-          <textarea className="form-textarea" name="description" placeholder={t('host.descriptionPlaceholder')} value={form.description} onChange={handleChange}/>
+          <label className="form-label" htmlFor="host-description">{t('host.description')}</label>
+          <textarea className="form-textarea" id="host-description" name="description" placeholder={t('host.descriptionPlaceholder')} value={form.description} onChange={handleChange}/>
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label">{t('host.date')} <span className="required">*</span></label>
-            <input className="form-input" type="date" name="date" value={form.date} onChange={handleChange} required/>
+            <label className="form-label" htmlFor="host-date">{t('host.date')} <span className="required">*</span></label>
+            <input className="form-input" type="date" id="host-date" name="date" min={todayISO()} value={form.date} onChange={handleChange} required/>
           </div>
           <div className="form-group">
-            <label className="form-label">{t('host.time')} <span className="required">*</span></label>
-            <input className="form-input" type="time" name="time" value={form.time} onChange={handleChange} required/>
+            <label className="form-label" htmlFor="host-time">{t('host.time')} <span className="required">*</span></label>
+            <input className="form-input" type="time" id="host-time" name="time" value={form.time} onChange={handleChange} required/>
           </div>
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label">{t('host.locationCity')} <span className="required">*</span></label>
-            <input className="form-input" type="text" name="location" placeholder={t('host.locationPlaceholder')} value={form.location} onChange={handleChange} required/>
+            <label className="form-label" htmlFor="host-location">{t('host.locationCity')} <span className="required">*</span></label>
+            <input className="form-input" type="text" id="host-location" name="location" placeholder={t('host.locationPlaceholder')} value={form.location} onChange={handleChange} required/>
           </div>
           <div className="form-group">
-            <label className="form-label">{t('host.addressOptional')}</label>
-            <input className="form-input" type="text" name="address" placeholder={t('host.addressPlaceholder')} value={form.address} onChange={handleChange}/>
+            <label className="form-label" htmlFor="host-address">{t('host.addressOptional')}</label>
+            <input className="form-input" type="text" id="host-address" name="address" placeholder={t('host.addressPlaceholder')} value={form.address} onChange={handleChange}/>
             <small className="form-hint">{t('host.addressPrivacyHint')}</small>
           </div>
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label">{t('host.cuisine')} <span className="required">*</span></label>
-            <select className="form-select" name="cuisine" value={form.cuisine} onChange={handleChange} required>
+            <label className="form-label" htmlFor="host-cuisine">{t('host.cuisine')} <span className="required">*</span></label>
+            <select className="form-select" id="host-cuisine" name="cuisine" value={form.cuisine} onChange={handleChange} required>
               <option value="">{t('host.chooseCuisine')}</option>
               {CUISINES.map((c) => (<option key={c} value={c}>{t(`discover.cuisines.${CUISINE_KEYS[c]}`)}</option>))}
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label">{t('host.maxGuests')} <span className="required">*</span></label>
-            <input className="form-input" type="number" name="maxGuests" min="1" max="20" value={form.maxGuests} onChange={handleChange} required/>
+            <label className="form-label" htmlFor="host-max-guests">{t('host.maxGuests')} <span className="required">*</span></label>
+            <input className="form-input" type="number" id="host-max-guests" name="maxGuests" min="1" max="20" value={form.maxGuests} onChange={handleChange} required/>
           </div>
         </div>
 
@@ -125,9 +141,8 @@ export default function Hosten() {
               name="approvalRequired"
               checked={form.approvalRequired}
               onChange={handleChange}
-              className="form-toggle"
+              className="tick"
             />
-            <span className="toggle-switch"></span>
             <span className="toggle-text">{t('host.approvalRequired')}</span>
           </label>
           <small className="form-hint">{t('host.approvalHint')}</small>
@@ -138,6 +153,7 @@ export default function Hosten() {
         </button>
       </form>
       {showLogin && <LoginModal onClose={() => setShowLogin(false)}/>}
+      </div>
     </div>
   )
 }
