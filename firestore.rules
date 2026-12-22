@@ -214,7 +214,8 @@ service cloud.firestore {
           && request.resource.data.userId == request.auth.uid
           && isValidString(request.resource.data.text, 500);
         allow update: if false;
-        allow delete: if isSignedIn() && request.auth.uid == resource.data.userId;
+        // The host clears the chat when deleting the dinner.
+        allow delete: if isSignedIn() && (request.auth.uid == resource.data.userId || isHostOf(dinnerId));
       }
 
       // Ratings: only from people who were at the table.
@@ -227,7 +228,9 @@ service cloud.firestore {
           && request.resource.data.stars <= 5
           && isOptionalString(request.resource.data, 'comment', 1000);
         allow update: if isSignedIn() && request.auth.uid == resource.data.userId;
-        allow delete: if isSignedIn() && request.auth.uid == resource.data.userId;
+        // The host cannot remove a single rating, only all of it together with the dinner.
+        allow delete: if isSignedIn() && (request.auth.uid == resource.data.userId
+          || (isHostOf(dinnerId) && !existsAfter(/databases/$(database)/documents/dinners/$(dinnerId))));
       }
     }
 

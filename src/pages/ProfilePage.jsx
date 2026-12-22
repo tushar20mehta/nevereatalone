@@ -11,7 +11,8 @@ import { useTranslation } from 'react-i18next'
 import { DishImage, DishStage, dishOf } from '../components/Dish'
 import { CUISINE_KEY_BY_VALUE, CUISINE_VALUES, isPastDinner, parseDinnerDate, formatDinnerDate, isRestaurant } from '../utils/dinner'
 import { COUNTRY_CODES } from '../utils/countries'
-import { removeDinner, withdrawAllWishes } from '../utils/wishes'
+import { withdrawAllWishes } from '../utils/wishes'
+import { removeDinner, removeOwnWords } from '../utils/remove'
 import { PRIVATE_FIELDS, ensureAccount, loadDetails, saveProfile, shareNeeds } from '../utils/account'
 import { locatePostcode } from '../utils/geo'
 import { Loading, LoadError } from '../components/PageStatus'
@@ -225,11 +226,17 @@ export default function ProfilePage() {
       }
       await withdrawAllWishes(uid)
 
-      // 2. Remove user from guest arrays of all dinners they joined
+      // 2. Take back what they wrote and shared as a guest, then their seat or request
       const guestSnap = await getDocs(query(collection(db, 'dinners'), where('guests', 'array-contains', uid)))
       for (const d of guestSnap.docs) {
+        await removeOwnWords(d.id, uid)
         await deleteDoc(doc(db, 'dinners', d.id, 'needs', uid)).catch(() => {})
         await updateDoc(d.ref, { guests: arrayRemove(uid) })
+      }
+      const pendingSnap = await getDocs(query(collection(db, 'dinners'), where('pendingGuests', 'array-contains', uid)))
+      for (const d of pendingSnap.docs) {
+        await deleteDoc(doc(db, 'dinners', d.id, 'needs', uid)).catch(() => {})
+        await updateDoc(d.ref, { pendingGuests: arrayRemove(uid) })
       }
 
       // 3. Delete running dinner teams where user is member

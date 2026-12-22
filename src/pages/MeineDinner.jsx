@@ -7,7 +7,8 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import LoginGate from '../components/LoginGate'
 import { isPastDinner, parseDinnerDate, dinnerTime, isRestaurant, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
-import { removeDinner, isOpenWish } from '../utils/wishes'
+import { isOpenWish } from '../utils/wishes'
+import { removeDinner, forgetNeeds } from '../utils/remove'
 import Seats from '../components/Seats'
 import { DishImage, dishOf } from '../components/Dish'
 import { Loading, LoadError } from '../components/PageStatus'
@@ -148,6 +149,7 @@ export default function MeineDinner() {
     if (!window.confirm(t('myDinners.confirmRemoveGuest', { name }))) return
     try {
       await updateDoc(doc(db, 'dinners', dinnerId), { guests: arrayRemove(guestId) })
+      forgetNeeds(dinnerId, guestId)
     } catch (err) {
       alert(t('myDinners.removeError'))
     }

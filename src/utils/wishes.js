@@ -1,6 +1,5 @@
 import { doc, collection, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
-import { isRestaurant } from './dinner'
 
 // One wish per person and restaurant dinner: dinners/{id}/wishes/{uid}.
 const wishRef = (dinnerId, uid) => doc(db, 'dinners', dinnerId, 'wishes', uid)
@@ -32,14 +31,6 @@ export async function moveDinner(dinner, time, user, text) {
       text, userId: user.uid, userName: user.displayName || '', userPhoto: null, createdAt: serverTimestamp()
     })
   }
-  await batch.commit()
-}
-
-/** Deletes a dinner together with the wishes sent to its host. */
-export async function removeDinner(dinner) {
-  const batch = writeBatch(db)
-  if (isRestaurant(dinner)) (await getDocs(collection(db, 'dinners', dinner.id, 'wishes'))).forEach((w) => batch.delete(w.ref))
-  batch.delete(doc(db, 'dinners', dinner.id))
   await batch.commit()
 }
 

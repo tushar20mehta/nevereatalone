@@ -2,7 +2,7 @@
 //   npm i --no-save @firebase/rules-unit-testing@4
 // then: firebase emulators:exec --only firestore --project demo-nea "node tests/firestore-rules.mjs"
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
-import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, deleteField, collection, arrayUnion, arrayRemove, serverTimestamp, writeBatch, query, orderBy } from 'firebase/firestore'
+import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, deleteField, collection, arrayUnion, arrayRemove, serverTimestamp, writeBatch, query, orderBy, where } from 'firebase/firestore'
 import fs from 'fs'
 const env = await initializeTestEnvironment({ projectId: 'demo-nea', firestore: { rules: fs.readFileSync(process.argv[2] || 'firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } })
 const as = (u) => (u ? env.authenticatedContext(u) : env.unauthenticatedContext()).firestore()
@@ -98,6 +98,17 @@ await ja('Gastgeber verlegt und sagt im Chat Bescheid', async () => { const d = 
 await nein('Gast verlegt', () => updateDoc(doc(as('gast'), 'dinners/lokal'), { time: '20:00' }))
 await ja('Treffen samt Wünschen löschen', async () => { const d = as('host'), b = writeBatch(d); b.delete(doc(d, 'dinners/lokal/wishes/frager')); b.delete(doc(d, 'dinners/lokal')); await b.commit() })
 await ja('Konto löschen: Wunsch auch dort, wo keiner ist', () => deleteDoc(doc(as('neu'), 'dinners/lokal/wishes/neu')))
+console.log('Dinner löschen')
+const alles = (d, id, ...mehr) => { const b = writeBatch(d); for (const p of [...mehr, 'private/location', '']) b.delete(doc(d, `dinners/${id}/${p}`.replace(/\/$/, ''))); return b.commit() }
+const bewertung = () => seed((db) => setDoc(doc(db, 'dinners/offen/ratings/b'), { userId: 'gast', stars: 1 }))
+await ja('Gastgeber löscht Dinner mit Adresse, Chat, Allergien, Bewertung', async () => { await bewertung(); await alles(as('host'), 'offen', 'messages/m', 'needs/gast', 'needs/frager', 'ratings/b') })
+await nein('Gastgeber löscht nur eine schlechte Bewertung', async () => { await bewertung(); await deleteDoc(doc(as('host'), 'dinners/offen/ratings/b')) })
+await nein('Gast löscht das Dinner samt allem', () => alles(as('gast'), 'offen', 'messages/m'))
+await nein('Gast löscht fremde Nachricht', () => deleteDoc(doc(as('gast'), 'dinners/offen/messages/m')))
+await nein('Fremder löscht Nachricht', () => deleteDoc(doc(as('neu'), 'dinners/offen/messages/m')))
+await nein('Fremder löscht Adresse', () => deleteDoc(doc(as('neu'), 'dinners/offen/private/location')))
+await ja('Gastgeber vergisst Allergien nach Ablehnung', () => deleteDoc(doc(as('host'), 'dinners/offen/needs/frager')))
+await ja('Gast findet eigene Nachrichten', () => getDocs(query(collection(as('gast'), 'dinners/offen/messages'), where('userId', '==', 'gast'))))
 console.log('Running Dinner')
 await ja('Team mit Adresse anmelden', async () => { const r = await addDoc(collection(as('neu'), 'runningDinners/r/teams'), { member1Id: 'neu', member1Name: 'N', member2Id: '', member2Name: '', preferredCourse: 'any', assignedCourse: '' }); await setDoc(doc(r, 'private/contact'), { address: 'W', country: 'DE', partnerEmail: 'p@q.r' }) })
 await nein('Adresse öffentlich ins Team schreiben', () => addDoc(collection(as('neu'), 'runningDinners/r/teams'), { member1Id: 'neu', address: 'W' }))

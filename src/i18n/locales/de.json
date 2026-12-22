@@ -202,7 +202,7 @@
     "noGuests": "Noch keine Gäste angemeldet.",
     "guest": "Gast",
     "remove": "Entfernen",
-    "confirmDelete": "Dinner wirklich löschen? Das kann nicht rückgängig gemacht werden.",
+    "confirmDelete": "Dinner wirklich löschen? Adresse, Chat und Bewertungen verschwinden mit. Das kann nicht rückgängig gemacht werden.",
     "confirmDeleteAll": "{{count}} vergangene Dinner wirklich löschen? Das kann nicht rückgängig gemacht werden.",
     "confirmRemoveGuest": "{{name}} wirklich von der Gästeliste nehmen?",
     "deleteError": "Löschen hat nicht geklappt. Versuch es gleich noch mal.",

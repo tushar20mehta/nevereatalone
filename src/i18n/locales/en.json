@@ -202,7 +202,7 @@
     "noGuests": "No guests registered yet.",
     "guest": "Guest",
     "remove": "Remove",
-    "confirmDelete": "Really delete this dinner? This cannot be undone.",
+    "confirmDelete": "Really delete this dinner? The address, chat and ratings go with it. This cannot be undone.",
     "confirmDeleteAll": "Really delete {{count}} past dinners? This cannot be undone.",
     "confirmRemoveGuest": "Really take {{name}} off the guest list?",
     "deleteError": "Deleting didn’t work. Try again in a moment.",

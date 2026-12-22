@@ -11,6 +11,7 @@ import DinnerChat from '../components/DinnerChat'
 import { WishToHost, HostWishes } from '../components/Wishes'
 import { useHome } from '../hooks/useHome'
 import { loadDetails, shareNeeds } from '../utils/account'
+import { forgetNeeds } from '../utils/remove'
 import { distanceKm, distanceText } from '../utils/geo'
 import StarRating from '../components/StarRating'
 import Seats from '../components/Seats'
@@ -254,6 +255,7 @@ export default function DinnerDetail() {
   const handleReject = async (guestUid) => {
     try {
       await save(doc(db, 'dinners', id), { pendingGuests: arrayRemove(guestUid) })
+      if (!demo) forgetNeeds(id, guestUid)
       setDinner(prev => ({
         ...prev,
         pendingGuests: (prev.pendingGuests || []).filter(g => g !== guestUid)
