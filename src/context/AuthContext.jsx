@@ -6,8 +6,8 @@ import {
   browserLocalPersistence,
   setPersistence
 } from 'firebase/auth'
-import { doc, getDoc } from 'firebase/firestore'
-import { auth, googleProvider, db } from '../firebase'
+import { auth, googleProvider } from '../firebase'
+import { ensureAccount } from '../utils/account'
 
 const AuthContext = createContext()
 
@@ -36,8 +36,8 @@ export function AuthProvider({ children }) {
       setUser(currentUser)
       if (currentUser) {
         try {
-          const userDoc = await getDoc(doc(db, 'users', currentUser.uid))
-          setProfilePhoto(userDoc.exists() ? (userDoc.data().photoURL || null) : null)
+          const account = await ensureAccount(currentUser)
+          setProfilePhoto(account.photoURL || null)
         } catch {
           setProfilePhoto(null)
         }

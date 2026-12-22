@@ -120,7 +120,13 @@
     "planError": "Die Dinner konnten nicht geladen werden.",
     "seatsFree": "noch {{count}} frei",
     "mapLoading": "Karte wird geladen …",
-    "mapError": "Die Karte konnte nicht geladen werden."
+    "mapError": "Die Karte konnte nicht geladen werden.",
+    "yourPostcode": "Deine Postleitzahl",
+    "radius": "Umkreis",
+    "anyDistance": "Egal",
+    "upTo": "bis {{km}} km",
+    "veryClose": "unter 2 km entfernt",
+    "kmAway": "ca. {{km}} km entfernt"
   },
   "host": {
     "title": "Dinner hosten",
@@ -131,12 +137,10 @@
     "descriptionPlaceholder": "Was erwartet die Gäste? Was gibt es zu essen?",
     "date": "Datum",
     "time": "Uhrzeit",
-    "locationCity": "Ort/Stadt",
+    "locationCity": "Stadt und Viertel",
     "locationPlaceholder": "z.B. Berlin Kreuzberg",
-    "address": "Straße & Hausnummer",
-    "addressOptional": "Straße & Hausnummer (optional)",
-    "addressPlaceholder": "z.B. Musterstraße 12",
-    "addressPrivacyHint": "Die genaue Adresse ist nur für dich und bestätigte Dinner-Teilnehmer sichtbar. Andere Nutzer sehen nur die Stadt.",
+    "address": "Straße und Hausnummer",
+    "addressPlaceholder": "z.B. Musterstraße 12, 2. Stock",
     "cuisine": "Küche",
     "chooseCuisine": "Küche wählen",
     "maxGuests": "Max. Gäste",
@@ -144,7 +148,9 @@
     "approvalHint": "Wenn aktiviert, müssen Gäste eine Anfrage senden und du kannst sie annehmen oder ablehnen.",
     "submit": "Dinner veröffentlichen",
     "submitting": "Wird erstellt …",
-    "error": "Fehler beim Erstellen."
+    "error": "Fehler beim Erstellen.",
+    "onlyGuests": "Sehen nur bestätigte Gäste",
+    "onlyGuestsText": "Alle anderen sehen deinen Ort und eine ungefähre Entfernung."
   },
   "myDinners": {
     "title": "Meine Dinner",
@@ -241,7 +247,8 @@
     "ratingOf": "{{stars}} von 5",
     "ratingLabel_one": "{{count}} Stern",
     "ratingLabel_other": "{{count}} Sterne",
-    "yellowIsYou": "Der gelbe Teller ist deiner."
+    "yellowIsYou": "Der gelbe Teller ist deiner.",
+    "cannotEat": "Verträgt nicht: {{list}}"
   },
   "chat": {
     "title": "Gruppenchat",
@@ -254,30 +261,19 @@
     "send": "Senden"
   },
   "profile": {
-    "email": "E-Mail",
     "edit": "Profil bearbeiten",
     "about": "Über mich",
-    "aboutPlaceholder": "Erzähle etwas über dich …",
+    "aboutPlaceholder": "Wer bist du, was isst du gern, worüber redest du gern?",
     "country": "Land",
     "city": "Stadt",
     "cityPlaceholder": "z.B. Berlin",
-    "postalCode": "PLZ",
+    "postalCode": "Postleitzahl",
     "postalCodePlaceholder": "z.B. 10115",
-    "street": "Straße & Hausnummer (optional)",
-    "streetPlaceholder": "z.B. Musterstraße 12",
-    "address": "Adresse",
-    "addressHint": "Vollständige Adresse (Straße, PLZ, Stadt)",
-    "addressPrivacyHint": "Straße und Hausnummer sehen nur du und bestätigte Gäste. Andere sehen deine Stadt und Postleitzahl.",
-    "legacyAddressNotice": "Deine Adresse wurde im alten Format gespeichert. Bitte trage Stadt, PLZ und (optional) Straße einmal neu ein, damit die Privatsphäre-Einstellungen korrekt greifen.",
-    "cityRequired": "Bitte gib deine Stadt an.",
-    "postalCodeRequired": "Bitte gib deine PLZ an.",
     "instagram": "Instagram-Benutzername",
-    "instagramHint": "Nur Buchstaben, Zahlen, Punkte und Unterstriche",
-    "allergies": "Allergien / Unverträglichkeiten",
+    "allergies": "Was verträgst du nicht?",
     "allergiesPlaceholder": "z.B. Laktose, Nüsse, Gluten",
     "commaSeparated": "Kommagetrennt eingeben",
     "cuisinePrefs": "Lieblingsküchen",
-    "cuisinePrefsPlaceholder": "z.B. Italienisch, Japanisch, Indisch",
     "hostedDinners": "Gehostete Dinner",
     "empty": "Hier steht noch nichts. Erzähl kurz, wer du bist und was du gern isst.",
     "dangerZone": "Gefahrenzone",
@@ -300,12 +296,20 @@
     "popupForDelete": "Bitte erlaube Popups für diese Seite, damit dein Konto gelöscht werden kann.",
     "loginAgainHint": "Bitte melde dich ab, melde dich erneut an und lösche dann dein Konto. Nach einer frischen Anmeldung ist keine zusätzliche Bestätigung nötig.",
     "likes": "Mag",
-    "avoids": "Verträgt nicht",
     "instagramPlaceholder": "dein_name",
     "dinnersHosted_one": "{{count}} Dinner gekocht",
     "dinnersHosted_other": "{{count}} Dinner gekocht",
     "dinnersMine": "Deine Dinner",
-    "dinnersAt": "Dinner bei {{name}}"
+    "dinnersAt": "Dinner bei {{name}}",
+    "postalCodeHint": "Damit rechnen wir aus, wie weit ein Dinner ungefähr weg ist.",
+    "onlyYou": "Nicht öffentlich",
+    "onlyYouText": "Beides ist freiwillig und steht nicht in deinem Profil.",
+    "shareAllergies": "Wenn ich irgendwo als Gast bestätigt bin, darf der Gastgeber das sehen, damit er für mich mitkochen kann.",
+    "sharing": "Gastgeber sehen es, sobald sie dich bestätigt haben.",
+    "notSharing": "Gastgeber sehen es nicht.",
+    "notGiven": "nicht angegeben",
+    "savedNoPlace": "Gespeichert. Die Postleitzahl haben wir nicht gefunden, Entfernungen fehlen deshalb.",
+    "privateMissing": "Deine privaten Angaben ließen sich gerade nicht laden. Bearbeiten geht erst danach wieder, damit nichts verloren geht."
   },
   "stoebern": {
     "title": "Stöbern",
@@ -436,8 +440,8 @@
     "section2Intro": "Wir erheben und verarbeiten folgende personenbezogene Daten:",
     "section2Item1": "<strong>Kontodaten:</strong> Name, E-Mail-Adresse (über Google-Authentifizierung)",
     "section2Item2": "<strong>Profilbild:</strong> Freiwillig hochgeladenes Foto, gespeichert als komprimierter Base64-String",
-    "section2Item3": "<strong>Standort:</strong> Freiwillig angegebene Adresse und Land",
-    "section2Item4": "<strong>Gesundheitsdaten (Art. 9 DSGVO):</strong> Allergien und Unverträglichkeiten — diese besonderen Kategorien personenbezogener Daten werden nur mit Ihrer ausdrücklichen Einwilligung erhoben und verarbeitet",
+    "section2Item3": "<strong>Standort:</strong> Stadt (für angemeldete Nutzer sichtbar) und freiwillig die Postleitzahl (nur für Sie sichtbar). Als Gastgeber Straße, Hausnummer und Postleitzahl Ihres Dinners, sichtbar nur für bestätigte Gäste; öffentlich ist ein auf etwa einen Kilometer gerundeter Punkt. Bei Running Dinners die Adresse Ihres Teams, sichtbar für die organisierende Person und die Teams, die bei Ihnen essen",
+    "section2Item4": "<strong>Gesundheitsdaten (Art. 9 DSGVO):</strong> Allergien und Unverträglichkeiten, nur wenn Sie sie freiwillig angeben. Sie sind nur für Sie sichtbar. Gastgeber, die Sie als Gast bestätigt haben, sehen sie nur, wenn Sie dem im Profil ausdrücklich zugestimmt haben",
     "section2Item5": "<strong>Präferenzen:</strong> Küchenpräferenzen, bevorzugte Gangart bei Running Dinner",
     "section2Item6": "<strong>Nutzungsverhalten:</strong> Erstellte Dinner, Teilnahmen, Chat-Nachrichten, Swipe-Entscheidungen, Team-Anmeldungen",
     "section2Item7": "<strong>Technische Daten:</strong> IP-Adresse, Browser-Typ, Zugriffszeitpunkt (über Firebase-Infrastruktur)",
@@ -475,7 +479,8 @@
     "section8Text5": "Weitere Informationen finden Sie in der <0>Datenschutzerklärung von Google</0> sowie in den <1>Nutzungsbedingungen von reCAPTCHA</1>.",
     "section9Title": "9. Kontakt für Datenschutzanfragen",
     "section9Text": "Bei Fragen zum Datenschutz oder zur Ausübung Ihrer Rechte wenden Sie sich bitte an:",
-    "lastUpdated": "Stand: April 2026"
+    "lastUpdated": "Stand: Dezember 2026",
+    "section4Text4": "Um aus Orten und Postleitzahlen Punkte für Karte und Entfernungen zu machen, fragt Ihr Browser den Dienst <strong>Nominatim der OpenStreetMap Foundation</strong> ab. Dabei werden der gesuchte Ort oder die Postleitzahl und Ihre IP-Adresse übertragen. Die Kartenbilder stammen ebenfalls von OpenStreetMap, die Kartensoftware wird über unpkg.com geladen."
   },
   "countries": {
     "DE": "Deutschland",
@@ -620,6 +625,9 @@
     "request": "Schickt eine Anfrage. Dabei bist du, sobald der Gastgeber zusagt.",
     "withdraw": "Nimmt deine Anfrage zurück.",
     "team": "Meldet euch als Team an. Dafür brauchst du eure Adresse.",
-    "instagram": "Öffnet das Instagram-Profil."
+    "instagram": "Öffnet das Instagram-Profil.",
+    "needs": "Nur du siehst das, damit du passend kochen kannst.",
+    "onlyYou": "Das steht nicht in deinem Profil.",
+    "postcode": "Damit siehst du, wie weit ein Dinner ungefähr weg ist."
   }
 }

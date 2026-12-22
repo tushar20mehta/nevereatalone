@@ -54,6 +54,7 @@ export default function DatenschutzPage() {
         <p><Trans i18nKey="privacy.section4Text1" /></p>
         <p><Trans i18nKey="privacy.section4Text2" /></p>
         <p>{t('privacy.section4Text3')}</p>
+        <p><Trans i18nKey="privacy.section4Text4" /></p>
       </div>
 
       <div className="legal-section">

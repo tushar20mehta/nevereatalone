@@ -11,6 +11,8 @@ import Evening from '../components/Evening'
 import Film from '../components/Film'
 import { DishImage, DishStage, PhotoNote, DISH_KEYS, dishOf } from '../components/Dish'
 import { LoadError } from '../components/PageStatus'
+import { useHome } from '../hooks/useHome'
+import { distanceKm, distanceText } from '../utils/geo'
 import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_VALUES, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
 
 const CUISINE_KEYS = ['all', 'italian', 'asian', 'german', 'mexican', 'indian', 'mediterranean', 'vegetarian']
@@ -36,6 +38,8 @@ export default function Entdecken() {
   const [searchTerm, setSearchTerm] = useState('')
   const [activeCuisine, setActiveCuisine] = useState('all')
   const [viewMode, setViewMode] = useState('list')
+  const { home, postalCode, setPostalCode } = useHome()
+  const [radius, setRadius] = useState('')
   // The line on the right whose dish lies on the left; null shows the opening dish.
   const [activeLine, setActiveLine] = useState(null)
   const [patience, setPatience] = useState(false)
@@ -68,14 +72,15 @@ export default function Entdecken() {
     .map((dinner) => ({ dinner, when: parseDinnerDate(dinner) }))
     .sort((a, b) => (a.when ? a.when.getTime() : Infinity) - (b.when ? b.when.getTime() : Infinity)), [dinners])
 
-  const filtering = activeCuisine !== 'all' || searchTerm.trim() !== ''
+  const filtering = activeCuisine !== 'all' || searchTerm.trim() !== '' || (home && radius)
   const lines = useMemo(() => {
     const term = searchTerm.trim().toLowerCase()
     return upcoming.filter(({ dinner: d }) => (
       (activeCuisine === 'all' || d.cuisine === CUISINE_VALUES[activeCuisine]) &&
-      (!term || d.title?.toLowerCase().includes(term) || d.location?.toLowerCase().includes(term))
+      (!term || d.title?.toLowerCase().includes(term) || d.location?.toLowerCase().includes(term)) &&
+      (!home || !radius || (distanceKm(home, d.geo) ?? Infinity) <= Number(radius))
     ))
-  }, [upcoming, activeCuisine, searchTerm])
+  }, [upcoming, activeCuisine, searchTerm, home, radius])
 
   const settled = !loading || patience
   const blank = !loading && !loadError && upcoming.length === 0
@@ -140,7 +145,7 @@ export default function Entdecken() {
         </p>
         <div className="line-what">
           <h4><Link to={to}>{dinner.title}</Link></h4>
-          <p className="line-host">{[dinner.hostName && t('discover.planAt', { name: dinner.hostName }), dinner.location].filter(Boolean).join(', ')}</p>
+          <p className="line-host">{[dinner.hostName && t('discover.planAt', { name: dinner.hostName }), dinner.location, distanceText(t, distanceKm(home, dinner.geo))].filter(Boolean).join(', ')}</p>
           {(cuisine || dinner.description) && <p className="line-desc">{[cuisine, dinner.description].filter(Boolean).join('. ')}</p>}
           <div className="line-foot">
             {max > 0 && (
@@ -199,6 +204,17 @@ export default function Entdecken() {
                     ))}
                   </select>
                 </label>
+                <label className="tool">
+                  <span>{t('discover.yourPostcode')}</span>
+                  <input type="text" inputMode="numeric" autoComplete="postal-code" maxLength={10} placeholder={t('profile.postalCodePlaceholder')} value={postalCode} onChange={(e) => setPostalCode(e.target.value)} />
+                </label>
+                <label className="tool">
+                  <span>{t('discover.radius')}</span>
+                  <select value={radius} disabled={!home} onChange={(e) => setRadius(e.target.value)}>
+                    <option value="">{t('discover.anyDistance')}</option>
+                    {[3, 5, 10, 25].map((km) => <option key={km} value={km}>{t('discover.upTo', { km })}</option>)}
+                  </select>
+                </label>
                 <button type="button" className="tool-map" aria-pressed={viewMode === 'map'} onClick={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}>
                   {viewMode === 'map' ? <List size={18} aria-hidden="true" /> : <Map size={18} aria-hidden="true" />}
                   {viewMode === 'map' ? t('discover.viewPlan') : t('discover.viewMap')}
@@ -226,7 +242,7 @@ export default function Entdecken() {
             ) : lines.length === 0 ? (
               <p className="lines-none">
                 {t('home.noMatch')}{' '}
-                {filtering && <button type="button" className="text-link" onClick={() => { setSearchTerm(''); setActiveCuisine('all') }}>{t('discover.resetFilters')}</button>}
+                {filtering && <button type="button" className="text-link" onClick={() => { setSearchTerm(''); setActiveCuisine('all'); setRadius('') }}>{t('discover.resetFilters')}</button>}
               </p>
             ) : (
               <ol className="lines" ref={linesRef}>{lines.map(renderDinner)}</ol>

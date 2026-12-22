@@ -36,7 +36,9 @@ Dinners happen in private homes, hosted by ordinary people, with a small fixed n
 
 - React + Vite single-page app; Firebase Auth (Google sign-in only), Firestore, Firebase Hosting.
 - Routes: `/` (Entdecken), `/stöbern`, `/create` (Hosten), `/my-dinners`, `/dinner/:id`, `/profile`, `/running-dinner`, `/running-dinner/:id`, `/impressum`, `/datenschutz`.
-- A dinner's street address is stored separately and shown only to the host and confirmed guests; everyone else sees the city.
+- A dinner's street and postcode are required, stored separately and shown only to the host and confirmed guests. Public is the area and a point rounded to about a kilometre, used for distances and the map.
+- `users/{uid}` is readable by everyone signed in: name, photo, city, bio, cuisines, Instagram. Postcode and allergies live in `users/{uid}/private/details`; a host sees a confirmed guest's allergies only if the guest agreed (`dinners/{id}/needs/{uid}`).
+- Running Dinner team addresses, partner e-mails and routes live under each team's `private` documents.
 - Hosts can require approval for join requests.
 - Cuisine values are stored in German in Firestore (Italienisch, Asiatisch, Deutsch, Mexikanisch, Indisch, Mediterran, Vegetarisch).
 - Not built: notifications or emails to hosts and guests, photo upload for dinners (`imageUrl` is never written by the UI), editing a published dinner.

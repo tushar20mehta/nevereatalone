@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { doc, getDoc, collection, addDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, query, orderBy } from 'firebase/firestore'
+import { doc, getDoc, collection, addDoc, setDoc, deleteDoc, writeBatch, onSnapshot, serverTimestamp, query, orderBy } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -78,6 +78,13 @@ export default function RunningDinnerDetail() {
     return unsubscribe
   }, [id, user])
 
+  // One's own route, once the organizer has assigned the teams
+  const [myRoute, setMyRoute] = useState(null)
+  useEffect(() => {
+    if (DEMO || !id || !userTeam?.assignedCourse) return undefined
+    return onSnapshot(doc(db, 'runningDinners', id, 'teams', userTeam.id, 'private', 'route'), (snap) => setMyRoute(snap.exists() ? snap.data().route : null), () => {})
+  }, [id, userTeam?.id, userTeam?.assignedCourse])
+
   const formatDate = (dateStr) => {
     if (!dateStr) return ''
     const locale = i18n.language === 'en' ? 'en-US' : 'de-DE'
@@ -96,7 +103,7 @@ export default function RunningDinnerDetail() {
     setForm(prev => ({ ...prev, [name]: value }))
   }
 
-  // Combine legacy plz/city/address into single string
+  // Older teams kept their address in the team itself
   const getTeamAddress = (team) => {
     if (team.address && !team.plz && !team.city) return team.address
     const parts = []
@@ -118,19 +125,22 @@ export default function RunningDinnerDetail() {
 
     setSubmitting(true)
     try {
-      await addDoc(collection(db, 'runningDinners', id, 'teams'), {
+      const teamRef = await addDoc(collection(db, 'runningDinners', id, 'teams'), {
         member1Id: user.uid,
         member1Name: user.displayName || t('common.anonymous'),
         member2Id: '',
         member2Name: form.partnerName.trim() || '',
-        partnerEmail: form.partnerEmail.trim() || '',
-        country: form.country,
-        address: form.address.trim(),
         preferredCourse: form.preferredCourse,
         assignedCourse: '',
-        route: [],
         createdAt: serverTimestamp()
       })
+      // Where the team lives is only for the organizer, and later for its own guests.
+      try {
+        await setDoc(doc(teamRef, 'private', 'contact'), { address: form.address.trim(), country: form.country, partnerEmail: form.partnerEmail.trim() })
+      } catch (err) {
+        await deleteDoc(teamRef).catch(() => {})
+        throw err
+      }
       showToast(t('runningDinner.registeredSuccess'), 'success')
       setShowRegister(false)
       setForm({ partnerName: '', partnerEmail: '', country: 'DE', address: '', preferredCourse: 'any' })
@@ -158,6 +168,10 @@ export default function RunningDinnerDetail() {
     setAssigning(true)
 
     try {
+      const contacts = Object.fromEntries(await Promise.all(teams.map(async (team) => {
+        const snap = await getDoc(doc(db, 'runningDinners', id, 'teams', team.id, 'private', 'contact'))
+        return [team.id, snap.exists() ? snap.data().address : getTeamAddress(team)]
+      })))
       const courses = ['appetizer', 'main', 'dessert']
       const duration = event.courseDuration || 90
       const startTime = event.eventTime || '18:00'
@@ -221,13 +235,14 @@ export default function RunningDinnerDetail() {
             courseNumber: idx + 1,
             courseKey: course,
             hostTeamId: hostTeam.id,
-            hostAddress: getTeamAddress(hostTeam),
+            hostAddress: contacts[hostTeam.id],
             time
           }
         })
 
         const teamRef = doc(db, 'runningDinners', id, 'teams', team.id)
-        batch.update(teamRef, { assignedCourse, route })
+        batch.update(teamRef, { assignedCourse })
+        batch.set(doc(teamRef, 'private', 'route'), { route })
       }
 
       batch.update(doc(db, 'runningDinners', id), { status: 'assigned' })
@@ -256,7 +271,8 @@ export default function RunningDinnerDetail() {
   const courses = ['appetizer', 'main', 'dessert']
   const start = event.eventTime || '18:00'
   const duration = event.courseDuration || 90
-  const route = userTeam?.route?.length > 0 ? userTeam.route : null
+  const ownRoute = myRoute || userTeam?.route
+  const route = ownRoute?.length > 0 ? ownRoute : null
 
   return (
     <div className="spread spread-detail">

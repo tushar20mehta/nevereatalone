@@ -9,7 +9,7 @@ import LoginGate from '../components/LoginGate'
 import { isPastDinner, parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
 import Seats from '../components/Seats'
 import { DishImage, dishOf } from '../components/Dish'
-import { Loading } from '../components/PageStatus'
+import { Loading, LoadError } from '../components/PageStatus'
 
 export default function MeineDinner() {
   const { t, i18n } = useTranslation()
@@ -20,6 +20,7 @@ export default function MeineDinner() {
   const [hostedDinners, setHostedDinners] = useState([])
   const [joinedDinners, setJoinedDinners] = useState([])
   const [savedDinners, setSavedDinners] = useState([])
+  const [savedState, setSavedState] = useState('loading')
   const [loading, setLoading] = useState(true)
   const [expandedDinner, setExpandedDinner] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -60,7 +61,7 @@ export default function MeineDinner() {
     // Dev only: /my-dinners?demo&as=guest shows example rows. Stripped from production builds.
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) {
       import('../dev/demoDinners').then((m) => {
-        if (new URLSearchParams(window.location.search).get('demo') === 'empty') { setLoading(false); return }
+        if (new URLSearchParams(window.location.search).get('demo') === 'empty') { setSavedState('ready'); setLoading(false); return }
         const all = m.demoDinners()
         setHostedDinners([
           { ...all[1], hostId: user.uid, pendingGuests: ['p1', 'p2'] },
@@ -68,6 +69,7 @@ export default function MeineDinner() {
         ])
         setJoinedDinners([{ ...all[0], guests: [...all[0].guests, user.uid] }])
         setSavedDinners([all[2]])
+        setSavedState('ready')
         setLoading(false)
       })
       return undefined
@@ -90,8 +92,12 @@ export default function MeineDinner() {
         const me = await getDoc(doc(db, 'users', user.uid))
         const ids = me.exists() ? (me.data().likedDinners || []) : []
         const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, 'dinners', id)).catch(() => null)))
-        if (!cancelled) setSavedDinners(snaps.filter((s) => s?.exists()).map((s) => ({ id: s.id, ...s.data() })))
-      } catch { /* nothing saved yet */ }
+        if (cancelled) return
+        setSavedDinners(snaps.filter((s) => s?.exists()).map((s) => ({ id: s.id, ...s.data() })))
+        setSavedState(snaps.some((s) => s === null) ? 'failed' : 'ready')
+      } catch {
+        if (!cancelled) setSavedState('failed')
+      }
     }
     loadSaved()
 
@@ -271,6 +277,8 @@ export default function MeineDinner() {
         <Loading />
       ) : (() => {
         const visibleDinners = timeTab === 'upcoming' ? upcomingDinners : pastDinners
+        if (tab === 'saved' && savedState === 'loading') return <Loading />
+        if (tab === 'saved' && savedState === 'failed' && visibleDinners.length === 0) return <LoadError />
         if (visibleDinners.length === 0) {
           if (timeTab === 'past') {
             return (

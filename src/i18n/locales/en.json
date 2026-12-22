@@ -120,7 +120,13 @@
     "planError": "The dinners could not be loaded.",
     "seatsFree": "{{count}} still free",
     "mapLoading": "Loading map …",
-    "mapError": "The map could not be loaded."
+    "mapError": "The map could not be loaded.",
+    "yourPostcode": "Your postcode",
+    "radius": "Within",
+    "anyDistance": "Any distance",
+    "upTo": "up to {{km}} km",
+    "veryClose": "less than 2 km away",
+    "kmAway": "about {{km}} km away"
   },
   "host": {
     "title": "Host a dinner",
@@ -131,12 +137,10 @@
     "descriptionPlaceholder": "What can guests expect? What will you serve?",
     "date": "Date",
     "time": "Time",
-    "locationCity": "City/Neighborhood",
+    "locationCity": "City and neighbourhood",
     "locationPlaceholder": "e.g. Berlin Kreuzberg",
-    "address": "Street & house number",
-    "addressOptional": "Street & house number (optional)",
-    "addressPlaceholder": "e.g. 12 Main Street",
-    "addressPrivacyHint": "The exact address is only visible to you and confirmed dinner participants. Other users only see the city.",
+    "address": "Street and number",
+    "addressPlaceholder": "e.g. 12 Main Street, 2nd floor",
     "cuisine": "Cuisine",
     "chooseCuisine": "Choose cuisine",
     "maxGuests": "Max. guests",
@@ -144,7 +148,9 @@
     "approvalHint": "When enabled, guests must send a request and you can accept or reject them.",
     "submit": "Publish dinner",
     "submitting": "Creating…",
-    "error": "Error creating dinner."
+    "error": "Error creating dinner.",
+    "onlyGuests": "Only confirmed guests see this",
+    "onlyGuestsText": "Everyone else sees your area and a rough distance."
   },
   "myDinners": {
     "title": "My Dinners",
@@ -241,7 +247,8 @@
     "ratingOf": "{{stars}} out of 5",
     "ratingLabel_one": "{{count}} star",
     "ratingLabel_other": "{{count}} stars",
-    "yellowIsYou": "The yellow plate is yours."
+    "yellowIsYou": "The yellow plate is yours.",
+    "cannotEat": "Can’t eat: {{list}}"
   },
   "chat": {
     "title": "Group chat",
@@ -254,30 +261,19 @@
     "send": "Send"
   },
   "profile": {
-    "email": "Email",
     "edit": "Edit profile",
     "about": "About me",
-    "aboutPlaceholder": "Tell others about yourself…",
+    "aboutPlaceholder": "Who are you, what do you like to eat and talk about?",
     "country": "Country",
     "city": "City",
     "cityPlaceholder": "e.g. Berlin",
-    "postalCode": "Postal code",
+    "postalCode": "Postcode",
     "postalCodePlaceholder": "e.g. 10115",
-    "street": "Street & house number (optional)",
-    "streetPlaceholder": "e.g. 12 Main Street",
-    "address": "Address",
-    "addressHint": "Full address (street, postcode, city)",
-    "addressPrivacyHint": "Only you and confirmed guests see street and number. Others see your city and postcode.",
-    "legacyAddressNotice": "Your address is stored in the old format. Please re-enter city, postal code and (optional) street once so that the privacy settings take effect.",
-    "cityRequired": "Please enter your city.",
-    "postalCodeRequired": "Please enter your postal code.",
     "instagram": "Instagram username",
-    "instagramHint": "Only letters, numbers, periods and underscores",
-    "allergies": "Allergies / Intolerances",
+    "allergies": "What can’t you eat?",
     "allergiesPlaceholder": "e.g. lactose, nuts, gluten",
     "commaSeparated": "Comma-separated",
     "cuisinePrefs": "Favorite cuisines",
-    "cuisinePrefsPlaceholder": "e.g. Italian, Japanese, Indian",
     "hostedDinners": "Hosted dinners",
     "empty": "Nothing here yet. Say briefly who you are and what you like to eat.",
     "dangerZone": "Danger zone",
@@ -300,12 +296,20 @@
     "popupForDelete": "Please allow popups for this site so your account can be deleted.",
     "loginAgainHint": "Please sign out, sign in again, and then delete your account. After a fresh sign-in, no extra confirmation is needed.",
     "likes": "Likes",
-    "avoids": "Can’t eat",
     "instagramPlaceholder": "your_name",
     "dinnersHosted_one": "{{count}} dinner cooked",
     "dinnersHosted_other": "{{count}} dinners cooked",
     "dinnersMine": "Your dinners",
-    "dinnersAt": "Dinners at {{name}}’s"
+    "dinnersAt": "Dinners at {{name}}’s",
+    "postalCodeHint": "We use it to work out roughly how far away a dinner is.",
+    "onlyYou": "Not public",
+    "onlyYouText": "Both are optional and not part of your profile.",
+    "shareAllergies": "When I’m confirmed as a guest, the host may see this so they can cook for me too.",
+    "sharing": "Hosts see it once they have confirmed you.",
+    "notSharing": "Hosts don’t see it.",
+    "notGiven": "not given",
+    "savedNoPlace": "Saved. We couldn’t find that postcode, so distances are missing.",
+    "privateMissing": "Your private details could not be loaded just now. Editing is off until they are, so nothing gets lost."
   },
   "stoebern": {
     "title": "Browse",
@@ -436,8 +440,8 @@
     "section2Intro": "We collect and process the following personal data:",
     "section2Item1": "<strong>Account data:</strong> Name, email address (via Google authentication)",
     "section2Item2": "<strong>Profile picture:</strong> Optionally uploaded photo, stored as a compressed base64 string",
-    "section2Item3": "<strong>Location:</strong> Voluntarily provided address and country",
-    "section2Item4": "<strong>Health data (Art. 9 GDPR):</strong> Allergies and intolerances — these special categories of personal data are only collected and processed with your explicit consent",
+    "section2Item3": "<strong>Location:</strong> City (visible to signed-in users) and, if you choose, your postcode (visible only to you). As a host, the street, number and postcode of your dinner, visible only to confirmed guests; a point rounded to about one kilometre is public. For Running Dinners, your team’s address, visible to the organizer and the teams eating at your place",
+    "section2Item4": "<strong>Health data (Art. 9 GDPR):</strong> Allergies and intolerances, only if you choose to give them. They are visible only to you. Hosts who have confirmed you as a guest see them only if you have expressly agreed in your profile",
     "section2Item5": "<strong>Preferences:</strong> Cuisine preferences, preferred course type for Running Dinner",
     "section2Item6": "<strong>Usage:</strong> Created dinners, participations, chat messages, swipe decisions, team registrations",
     "section2Item7": "<strong>Technical data:</strong> IP address, browser type, access time (via Firebase infrastructure)",
@@ -475,7 +479,8 @@
     "section8Text5": "For more information, please see the <0>Google Privacy Policy</0> and the <1>reCAPTCHA Terms of Service</1>.",
     "section9Title": "9. Contact for privacy inquiries",
     "section9Text": "For questions about privacy or to exercise your rights, please contact:",
-    "lastUpdated": "As of April 2026"
+    "lastUpdated": "As of December 2026",
+    "section4Text4": "To turn places and postcodes into points for the map and distances, your browser queries <strong>Nominatim, run by the OpenStreetMap Foundation</strong>. This transmits the place or postcode and your IP address. Map images also come from OpenStreetMap, and the map software is loaded from unpkg.com."
   },
   "countries": {
     "DE": "Germany",
@@ -620,6 +625,9 @@
     "request": "Sends a request. You’re in once the host says yes.",
     "withdraw": "Takes back your request.",
     "team": "Sign up as a team. You’ll need your address.",
-    "instagram": "Opens the Instagram profile."
+    "instagram": "Opens the Instagram profile.",
+    "needs": "Only you see this, so you can cook to suit.",
+    "onlyYou": "This is not part of your profile.",
+    "postcode": "This shows you roughly how far away a dinner is."
   }
 }

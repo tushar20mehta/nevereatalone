@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore'
+import { useEffect, useState } from 'react'
+import { collection, addDoc, doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuth } from '../context/AuthContext'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import { DishStage, DISH_KEYS } from '../components/Dish'
 import { CUISINE_VALUES } from '../utils/dinner'
+import { locatePostcode } from '../utils/geo'
+import { loadDetails } from '../utils/account'
 
 const CUISINES = ['Italienisch','Asiatisch','Deutsch','Mexikanisch','Indisch','Mediterran','Vegetarisch']
 const CUISINE_KEYS = { 'Italienisch': 'italian', 'Asiatisch': 'asian', 'Deutsch': 'german', 'Mexikanisch': 'mexican', 'Indisch': 'indian', 'Mediterran': 'mediterranean', 'Vegetarisch': 'vegetarian' }
@@ -31,9 +33,19 @@ export default function Hosten() {
   const startCuisine = DISH_KEYS.includes(wantedCuisine) ? CUISINE_VALUES[wantedCuisine] : ''
   const [form, setForm] = useState({
     title:'', description:'', date: startDate, time:'19:00',
-    location:'', address:'', cuisine: startCuisine, maxGuests:4,
+    location:'', address:'', postalCode:'', cuisine: startCuisine, maxGuests:4,
     approvalRequired: false
   })
+
+  // Most people cook at home: start with the postcode from the profile.
+  const [country, setCountry] = useState('DE')
+  useEffect(() => {
+    if (!user) return
+    loadDetails(user.uid).then((d) => {
+      setCountry(d.country || 'DE')
+      if (d.postalCode) setForm((prev) => (prev.postalCode ? prev : { ...prev, postalCode: d.postalCode }))
+    }).catch(() => {})
+  }, [user])
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -51,9 +63,12 @@ export default function Hosten() {
       // The sensitive street/number is never stored in the public dinner
       // document. It's written to the /private/location subcollection below
       // and gated by Firestore rules (host + approved guests only).
-      const { address, ...publicFields } = form
+      const { address, postalCode, ...publicFields } = form
+      // Public is only a point rounded to about a kilometre, for distances and the map.
+      const geo = await locatePostcode(postalCode, country)
       const dinnerRef = await addDoc(collection(db, 'dinners'), {
         ...publicFields,
+        ...(geo && { geo }),
         maxGuests: Number(form.maxGuests),
         hostId: user.uid,
         hostName: user.displayName || t('common.anonymous'),
@@ -63,9 +78,12 @@ export default function Hosten() {
         createdAt: serverTimestamp()
       })
 
-      const street = (address || '').trim()
-      if (street) {
-        await setDoc(doc(db, 'dinners', dinnerRef.id, 'private', 'location'), { street })
+      // Without its address a dinner is no use to anyone, so it does not stay behind.
+      try {
+        await setDoc(doc(db, 'dinners', dinnerRef.id, 'private', 'location'), { street: address.trim(), postalCode: postalCode.trim() })
+      } catch (err) {
+        await deleteDoc(dinnerRef).catch(() => {})
+        throw err
       }
 
       navigate('/my-dinners')
@@ -108,17 +126,25 @@ export default function Hosten() {
           </div>
         </div>
 
-        <div className="form-row">
-          <div className="form-group">
-            <label className="form-label" htmlFor="host-location">{t('host.locationCity')} <span className="required">*</span></label>
-            <input className="form-input" type="text" id="host-location" name="location" placeholder={t('host.locationPlaceholder')} value={form.location} onChange={handleChange} required/>
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="host-address">{t('host.addressOptional')}</label>
-            <input className="form-input" type="text" id="host-address" name="address" placeholder={t('host.addressPlaceholder')} value={form.address} onChange={handleChange}/>
-            <small className="form-hint">{t('host.addressPrivacyHint')}</small>
-          </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="host-location">{t('host.locationCity')} <span className="required">*</span></label>
+          <input className="form-input" type="text" id="host-location" name="location" placeholder={t('host.locationPlaceholder')} value={form.location} onChange={handleChange} maxLength={200} required/>
         </div>
+
+        <section className="only-you" aria-labelledby="host-private">
+          <h2 id="host-private">{t('host.onlyGuests')}</h2>
+          <p>{t('host.onlyGuestsText')}</p>
+          <div className="form-row form-row-street">
+            <div className="form-group">
+              <label className="form-label" htmlFor="host-address">{t('host.address')} <span className="required">*</span></label>
+              <input className="form-input" type="text" id="host-address" name="address" autoComplete="street-address" placeholder={t('host.addressPlaceholder')} value={form.address} onChange={handleChange} maxLength={200} required/>
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="host-plz">{t('profile.postalCode')} <span className="required">*</span></label>
+              <input className="form-input" type="text" id="host-plz" name="postalCode" inputMode="numeric" autoComplete="postal-code" placeholder={t('profile.postalCodePlaceholder')} value={form.postalCode} onChange={handleChange} minLength={3} maxLength={10} required/>
+            </div>
+          </div>
+        </section>
 
         <div className="form-row">
           <div className="form-group">

@@ -742,3 +742,30 @@ body:has(.modal-overlay) .guide, body:has(.modal-overlay) .guide-corner, body:ha
 .film { height: calc(100svh - var(--nav) - var(--notice, 0px) + 2px); }
 .film-scenes { -webkit-mask-image: linear-gradient(#000 calc(100% - 6px), transparent calc(100% - 1px)); mask-image: linear-gradient(#000 calc(100% - 6px), transparent calc(100% - 1px)); }
 @media (max-height: 560px) { .film { height: auto; } }
+
+/* ===== What nobody else sees stands on tinted paper ===== */
+.only-you { margin: 30px 0; padding: 20px 22px 22px; border-radius: 4px; background: var(--tint); }
+.only-you h2 { font-size: 1.36rem; line-height: 1.2; }
+.only-you > p { margin: 4px 0 16px; color: var(--ink-soft); }
+.only-you > p:last-child { margin: 12px 0 0; }
+.only-you dl { margin-top: 10px; display: grid; gap: 6px; }
+.only-you dl > div { display: grid; grid-template-columns: minmax(120px, 11em) 1fr; gap: 12px; }
+.only-you dt { font-weight: 700; }
+.only-you .form-row { margin-bottom: 0; }
+.only-you .form-group { margin-bottom: 14px; }
+.only-you .form-toggle-label { align-items: flex-start; }
+.only-you > .form-hint { display: block; margin: -6px 0 16px; }
+.form-row-street { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+fieldset.form-group { border: 0; min-width: 0; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pick { position: relative; cursor: pointer; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--field); border-radius: 3px; font-weight: 500; }
+.pick:hover span { border-color: var(--blue); }
+.pick input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
+.pick input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
+.guest-needs { font-weight: 500; color: var(--ink-soft); }
+.tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tool-map { grid-column: 1 / -1; justify-content: center; }
+.tool select:disabled { border-color: var(--line); color: var(--ink-soft); }
+@media (max-width: 480px) { .form-row-street { grid-template-columns: 1fr; } }

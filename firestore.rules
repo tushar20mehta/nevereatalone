@@ -26,15 +26,48 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
-    // True if, for a list field, the only change is adding or removing exactly `uid`.
-    function selfToggleInList(field, uid) {
-      let before = field in resource.data && resource.data[field] is list
-        ? resource.data[field] : [];
-      let after = field in request.resource.data && request.resource.data[field] is list
-        ? request.resource.data[field] : [];
-      return before == after
-        || after.toSet().difference(before.toSet()).hasOnly([uid])
-        || before.toSet().difference(after.toSet()).hasOnly([uid]);
+    function listOf(data, field) {
+      return field in data && data[field] is list ? data[field] : [];
+    }
+
+    // True if the list differs at most by `uid` itself: nobody else is added or removed.
+    function onlyTogglesSelf(field, uid) {
+      let before = listOf(resource.data, field).toSet();
+      let after = listOf(request.resource.data, field).toSet();
+      return after.difference(before).hasOnly([uid])
+        && before.difference(after).hasOnly([uid]);
+    }
+
+    function joins(field, uid) {
+      return uid in listOf(request.resource.data, field)
+        && !(uid in listOf(resource.data, field));
+    }
+
+    // Everyone signed in can read a user document, so these must never be written to it.
+    // They live in users/{uid}/private/details. Old values may stay or be removed, not added.
+    function privateUserFields() {
+      return ['email', 'allergies', 'postalCode', 'plz', 'address', 'street', 'location', 'geo'];
+    }
+
+    function writesNone(fields) {
+      let d = request.resource.data.diff(resource.data);
+      return !d.addedKeys().hasAny(fields) && !d.changedKeys().hasAny(fields);
+    }
+
+    function dinner(dinnerId) {
+      return get(/databases/$(database)/documents/dinners/$(dinnerId)).data;
+    }
+
+    function isHostOf(dinnerId) {
+      return isSignedIn() && request.auth.uid == dinner(dinnerId).hostId;
+    }
+
+    function isGuestOf(dinnerId, uid) {
+      return uid in listOf(dinner(dinnerId), 'guests');
+    }
+
+    function atTable(dinnerId) {
+      return isSignedIn() && (isHostOf(dinnerId) || isGuestOf(dinnerId, request.auth.uid));
     }
 
     // ---------- Users ----------
@@ -42,33 +75,29 @@ service cloud.firestore {
       // Only authenticated users can read profiles
       allow read: if isSignedIn();
 
-      // Owner can create their own profile; immutable fields must match
+      // Owner can create their own profile; nothing private goes in here.
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
-        && isOptionalString(request.resource.data, 'displayName', 100)
-        && isOptionalString(request.resource.data, 'bio', 1000)
-        && isOptionalString(request.resource.data, 'instagram', 30)
-        && isOptionalString(request.resource.data, 'address', 500)
-        && isOptionalString(request.resource.data, 'city', 100)
-        && isOptionalString(request.resource.data, 'postalCode', 20)
-        && isOptionalString(request.resource.data, 'country', 10);
+        && !request.resource.data.keys().hasAny(privateUserFields())
+        && validProfile();
 
-      // Owner can update, but cannot change uid / email / createdAt
+      // Owner can update, but not change who they are, and not add private fields.
       allow update: if isOwner(userId)
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['uid', 'email', 'createdAt']) == false
-        && isOptionalString(request.resource.data, 'displayName', 100)
-        && isOptionalString(request.resource.data, 'bio', 1000)
-        && isOptionalString(request.resource.data, 'instagram', 30)
-        && isOptionalString(request.resource.data, 'address', 500)
-        && isOptionalString(request.resource.data, 'city', 100)
-        && isOptionalString(request.resource.data, 'postalCode', 20)
-        && isOptionalString(request.resource.data, 'country', 10);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid', 'createdAt'])
+        && writesNone(privateUserFields())
+        && validProfile();
+
+      function validProfile() {
+        let d = request.resource.data;
+        return isOptionalString(d, 'displayName', 100)
+          && isOptionalString(d, 'bio', 1000)
+          && isOptionalString(d, 'instagram', 30)
+          && isOptionalString(d, 'city', 100);
+      }
 
       allow delete: if isOwner(userId);
 
-      // Private subcollection: sensitive address details (street / house number).
-      // Only the owner may read or write their own private data.
+      // Postcode, allergies and whether to share them. Only the owner reads or writes this.
       match /private/{docId} {
         allow read, write: if isOwner(userId);
       }
@@ -84,18 +113,20 @@ service cloud.firestore {
         && isValidString(request.resource.data.title, 100)
         && isValidString(request.resource.data.description, 2000)
         && isValidString(request.resource.data.location, 200)
+        && !request.resource.data.keys().hasAny(['address', 'postalCode', 'street'])
         && request.resource.data.date is string
         && request.resource.data.maxGuests is number
         && request.resource.data.maxGuests > 0
         && request.resource.data.maxGuests <= 50;
 
-      // Host: full update (except changing hostId)
-      // Non-host: may ONLY toggle themselves in guests / pendingGuests,
-      // and must not exceed maxGuests.
+      // Host: full update (except changing hostId, or writing the address in public).
+      // Everyone else: only take or give up their own seat. Where the host confirms
+      // guests, that means asking (pendingGuests), never walking in (guests).
       allow update: if isSignedIn() && (
         (
           request.auth.uid == resource.data.hostId
           && request.resource.data.hostId == resource.data.hostId
+          && writesNone(['address', 'postalCode', 'street'])
           && isOptionalString(request.resource.data, 'title', 100)
           && isOptionalString(request.resource.data, 'description', 2000)
           && isOptionalString(request.resource.data, 'location', 200)
@@ -104,12 +135,14 @@ service cloud.firestore {
         (
           request.auth.uid != resource.data.hostId
           && onlyChanged(['guests', 'pendingGuests'])
-          && selfToggleInList('guests', request.auth.uid)
-          && selfToggleInList('pendingGuests', request.auth.uid)
+          && onlyTogglesSelf('guests', request.auth.uid)
+          && onlyTogglesSelf('pendingGuests', request.auth.uid)
           && (
-            !('guests' in request.resource.data)
-            || !(request.resource.data.guests is list)
-            || request.resource.data.guests.size() <= resource.data.maxGuests
+            !joins('guests', request.auth.uid)
+            || (
+              resource.data.get('approvalRequired', false) != true
+              && listOf(request.resource.data, 'guests').size() <= resource.data.maxGuests
+            )
           )
         )
       );
@@ -120,29 +153,37 @@ service cloud.firestore {
       // Read: host or already-approved guest.
       // Write: host only.
       match /private/{docId} {
-        allow read: if isSignedIn() && (
-          request.auth.uid == get(/databases/$(database)/documents/dinners/$(dinnerId)).data.hostId
-          || (request.auth.uid in get(/databases/$(database)/documents/dinners/$(dinnerId)).data.guests)
-        );
-        allow write: if isSignedIn()
-          && request.auth.uid == get(/databases/$(database)/documents/dinners/$(dinnerId)).data.hostId
-          && isOptionalString(request.resource.data, 'street', 200);
+        allow read: if atTable(dinnerId);
+        allow write: if isHostOf(dinnerId)
+          && (request.resource == null || isOptionalString(request.resource.data, 'street', 200));
       }
 
-      // Chat messages — any signed-in user (app enforces participant UI)
+      // What a guest cannot eat, shared by their own choice. The host sees it once the
+      // guest is confirmed, so it plays no part in deciding on a request.
+      match /needs/{guestId} {
+        allow read: if isOwner(guestId) || (isHostOf(dinnerId) && isGuestOf(dinnerId, guestId));
+        allow create, update: if isOwner(guestId)
+          && (isGuestOf(dinnerId, guestId) || guestId in listOf(dinner(dinnerId), 'pendingGuests'))
+          && request.resource.data.keys().hasOnly(['allergies'])
+          && request.resource.data.allergies is list
+          && request.resource.data.allergies.size() <= 20;
+        allow delete: if isOwner(guestId) || isHostOf(dinnerId);
+      }
+
+      // Chat: only the people at this table.
       match /messages/{messageId} {
-        allow read: if isSignedIn();
-        allow create: if isSignedIn()
+        allow read: if atTable(dinnerId);
+        allow create: if atTable(dinnerId)
           && request.resource.data.userId == request.auth.uid
           && isValidString(request.resource.data.text, 500);
         allow update: if false;
         allow delete: if isSignedIn() && request.auth.uid == resource.data.userId;
       }
 
-      // Ratings — one per user
+      // Ratings: only from people who were at the table.
       match /ratings/{ratingId} {
         allow read: if true;
-        allow create: if isSignedIn()
+        allow create: if atTable(dinnerId)
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.stars is number
           && request.resource.data.stars >= 1
@@ -170,26 +211,50 @@ service cloud.firestore {
       allow delete: if isSignedIn()
         && request.auth.uid == resource.data.organizerId;
 
-      // Teams subcollection
+      function isOrganizer() {
+        return isSignedIn()
+          && request.auth.uid == get(/databases/$(database)/documents/runningDinners/$(eventId)).data.organizerId;
+      }
+
+      // Teams: names and course are public. Address, partner e-mail and route are not.
       match /teams/{teamId} {
         allow read: if true;
 
         allow create: if isSignedIn()
           && request.resource.data.member1Id == request.auth.uid
-          && isOptionalString(request.resource.data, 'address', 500)
-          && isOptionalString(request.resource.data, 'country', 10)
+          && !request.resource.data.keys().hasAny(['address', 'plz', 'partnerEmail', 'route'])
           && isOptionalString(request.resource.data, 'member1Name', 100)
           && isOptionalString(request.resource.data, 'member2Name', 100);
 
-        allow update: if isSignedIn() && (
-          request.auth.uid == resource.data.member1Id
-          || request.auth.uid == get(/databases/$(database)/documents/runningDinners/$(eventId)).data.organizerId
-        );
+        allow update: if isSignedIn()
+          && (request.auth.uid == resource.data.member1Id || isOrganizer())
+          && request.resource.data.member1Id == resource.data.member1Id
+          && writesNone(['address', 'plz', 'partnerEmail', 'route']);
 
-        allow delete: if isSignedIn() && (
-          request.auth.uid == resource.data.member1Id
-          || request.auth.uid == get(/databases/$(database)/documents/runningDinners/$(eventId)).data.organizerId
-        );
+        allow delete: if isSignedIn()
+          && (request.auth.uid == resource.data.member1Id || isOrganizer());
+
+        function isTeam() {
+          return isSignedIn()
+            && request.auth.uid == get(/databases/$(database)/documents/runningDinners/$(eventId)/teams/$(teamId)).data.member1Id;
+        }
+
+        // Where the team lives and how to reach the partner: the team and the organizer.
+        match /private/contact {
+          allow read: if isTeam() || isOrganizer();
+          allow create, update: if isTeam()
+            && isOptionalString(request.resource.data, 'address', 500)
+            && isOptionalString(request.resource.data, 'country', 10)
+            && isOptionalString(request.resource.data, 'partnerEmail', 200);
+          allow delete: if isTeam() || isOrganizer();
+        }
+
+        // The evening's stops with the hosts' addresses: written by the organizer.
+        match /private/route {
+          allow read: if isTeam() || isOrganizer();
+          allow create, update: if isOrganizer();
+          allow delete: if isTeam() || isOrganizer();
+        }
       }
     }
   }

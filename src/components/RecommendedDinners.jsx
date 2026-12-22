@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { DishImage, dishOf } from './Dish'
+import { loadDetails } from '../utils/account'
+import { distanceKm } from '../utils/geo'
 import { formatDinnerDate } from '../utils/dinner'
 
 export default function RecommendedDinners({ dinners }) {
@@ -24,8 +26,9 @@ export default function RecommendedDinners({ dinners }) {
 
         const profile = userSnap.data()
         const preferences = (profile.cuisinePreferences || []).map(s => s.toLowerCase())
-        const allergies = (profile.allergies || []).map(s => s.toLowerCase())
-        const userLocation = (profile.city || profile.address || profile.location || '').toLowerCase()
+        const details = await loadDetails(user.uid, profile)
+        const allergies = (details.allergies || []).map(s => s.toLowerCase())
+        const userLocation = (profile.city || '').toLowerCase()
 
         // If no preferences set, don't show recommendations
         if (preferences.length === 0 && allergies.length === 0 && !userLocation) {
@@ -77,8 +80,11 @@ export default function RecommendedDinners({ dinners }) {
             }
           }
 
-          // Location match (+25)
-          if (userLocation && dinner.location) {
+          // Close by (+25), by distance where both are known, else by name
+          const km = distanceKm(details.geo, dinner.geo)
+          if (km != null) {
+            if (km <= 10) score += 25
+          } else if (userLocation && dinner.location) {
             const dinnerLoc = dinner.location.toLowerCase()
             if (dinnerLoc.includes(userLocation) || userLocation.includes(dinnerLoc)) {
               score += 25

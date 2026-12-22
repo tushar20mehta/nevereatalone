@@ -71,9 +71,9 @@ export const demoEvents = () => {
 }
 
 export const demoProfile = {
-  displayName: 'Mareike (Beispiel)', photoURL: '', email: 'mareike@beispiel.test', city: 'Berlin', postalCode: '13353', country: 'DE',
+  displayName: 'Mareike (Beispiel)', photoURL: '', city: 'Berlin',
   bio: 'Ich komme aus dem Allgäu und koche am liebsten für viele. Bei mir gibt es große Pfannen, laute Musik und immer Nachtisch.',
-  cuisinePreferences: ['Deutsch', 'Mediterran'], allergies: ['Haselnüsse'], instagram: 'mareike_beispiel',
+  cuisinePreferences: ['Deutsch', 'Mediterran'], instagram: 'mareike_beispiel',
 }
 
 export function demoEvent(id, role) {
@@ -94,3 +94,6 @@ export function demoEvent(id, role) {
   if (role === 'organizer') { event.status = 'registration'; event.registrationDeadline = '2026-12-01' }
   return { event, teams, userTeam: role === 'team' ? teams[0] : null }
 }
+
+export const demoDetails = { postalCode: '13353', country: 'DE', geo: [52.54, 13.36], allergies: ['Haselnüsse'], shareAllergies: true }
+export const demoNeeds = { a: ['Laktose', 'Erdnüsse'] }

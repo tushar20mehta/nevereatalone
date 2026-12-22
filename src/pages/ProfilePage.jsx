@@ -9,9 +9,11 @@ import { useToast } from '../context/ToastContext'
 import LoginGate from '../components/LoginGate'
 import { useTranslation } from 'react-i18next'
 import { DishImage, DishStage, dishOf } from '../components/Dish'
-import { CUISINE_KEY_BY_VALUE, parseDinnerDate, formatDinnerDate } from '../utils/dinner'
+import { CUISINE_KEY_BY_VALUE, CUISINE_VALUES, isPastDinner, parseDinnerDate, formatDinnerDate } from '../utils/dinner'
 import { COUNTRY_CODES } from '../utils/countries'
-import { Loading } from '../components/PageStatus'
+import { PRIVATE_FIELDS, ensureAccount, loadDetails, saveProfile, shareNeeds } from '../utils/account'
+import { locatePostcode } from '../utils/geo'
+import { Loading, LoadError } from '../components/PageStatus'
 
 export default function ProfilePage() {
   const { t, i18n } = useTranslation()
@@ -31,19 +33,11 @@ export default function ProfilePage() {
   const [hostedDinners, setHostedDinners] = useState([])
   const [avgRating, setAvgRating] = useState(null)
   const [totalRatings, setTotalRatings] = useState(0)
-  const [form, setForm] = useState({
-    bio: '',
-    allergies: '',
-    cuisinePreferences: '',
-    country: 'DE',
-    city: '',
-    postalCode: '',
-    street: '',
-    instagram: ''
-  })
-  // Legacy multi-line address from older schema — shown read-only as a fallback
-  // until the user fills out the new city/postalCode fields.
-  const [legacyAddress, setLegacyAddress] = useState('')
+  const [form, setForm] = useState({ bio: '', city: '', cuisines: [], instagram: '', postalCode: '', country: 'DE', allergies: '', shareAllergies: false })
+  // Postcode and allergies: only ever loaded for one's own profile.
+  const [details, setDetails] = useState(null)
+  // Editing without them would save empty fields over the real ones.
+  const [detailsMissing, setDetailsMissing] = useState(false)
 
   const profileUid = uid || user?.uid
   const isOwnProfile = user && profileUid === user.uid
@@ -54,6 +48,8 @@ export default function ProfilePage() {
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) {
       import('../dev/demoDinners').then((m) => {
         setProfile(m.demoProfile)
+        if (isOwnProfile) setDetails(m.demoDetails)
+        setForm({ bio: m.demoProfile.bio, city: m.demoProfile.city, cuisines: m.demoProfile.cuisinePreferences, instagram: m.demoProfile.instagram, postalCode: '13353', country: 'DE', allergies: 'Haselnüsse', shareAllergies: true })
         setHostedDinners([m.demoDinners()[1], { ...m.demoDinners()[3], date: '2026-11-20' }])
         setAvgRating('4.5'); setTotalRatings(6); setLoading(false)
       })
@@ -66,52 +62,25 @@ export default function ProfilePage() {
         if (snap.exists()) {
           const data = snap.data()
           setProfile(data)
-          // Backwards compat: assemble a legacy string view if no new fields are set yet
-          let legacy = ''
-          if (!data.city && !data.postalCode) {
-            legacy = data.address || ''
-            if (!legacy && (data.street || data.plz || data.city)) {
-              const parts = []
-              if (data.street) parts.push(data.street)
-              const line2 = [data.plz, data.city].filter(Boolean).join(' ')
-              if (line2) parts.push(line2)
-              legacy = parts.join('\n')
-            }
-            if (!legacy && data.location) legacy = data.location
+          let own = null
+          if (isOwnProfile) {
+            try { own = await loadDetails(profileUid, data) } catch (e) { setDetailsMissing(true) }
+            setDetails(own)
           }
-          setLegacyAddress(legacy)
-
-          // Load private street address (only owner can read their own)
-          let street = ''
-          if (isOwnProfile && user && profileUid === user.uid) {
-            try {
-              const privSnap = await getDoc(doc(db, 'users', profileUid, 'private', 'address'))
-              if (privSnap.exists()) street = privSnap.data().street || ''
-            } catch (e) { /* no private doc yet */ }
-          }
-
           setForm({
             bio: data.bio || '',
-            allergies: (data.allergies || []).join(', '),
-            cuisinePreferences: (data.cuisinePreferences || []).join(', '),
-            country: data.country || 'DE',
             city: data.city || '',
-            postalCode: data.postalCode || '',
-            street,
-            instagram: data.instagram || ''
+            cuisines: data.cuisinePreferences || [],
+            instagram: data.instagram || '',
+            postalCode: own?.postalCode || '',
+            country: own?.country || 'DE',
+            allergies: (own?.allergies || []).join(', '),
+            shareAllergies: Boolean(own?.shareAllergies)
           })
-        } else if (isOwnProfile && user) {
-          const initial = {
-            displayName: user.displayName || '',
-            email: user.email || '',
-            photoURL: '',
-            bio: '',
-            allergies: [],
-            cuisinePreferences: [],
-            createdAt: new Date().toISOString()
-          }
-          await setDoc(doc(db, 'users', profileUid), initial)
-          setProfile(initial)
+        } else if (isOwnProfile) {
+          const fresh = await ensureAccount(user)
+          setProfile(fresh)
+          setDetails(await loadDetails(profileUid, fresh))
         }
 
         // Fetch hosted dinners
@@ -204,37 +173,37 @@ export default function ProfilePage() {
     setUploading(false)
   }
 
-  const handleSave = async () => {
+  const handleSave = async (e) => {
+    e.preventDefault()
     if (!user) return
-    const city = form.city.trim()
-    const postalCode = form.postalCode.trim()
-    if (!city) { showToast(t('profile.cityRequired'), 'error'); return }
-    if (!postalCode) { showToast(t('profile.postalCodeRequired'), 'error'); return }
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')) { setEditing(false); return }
     setSaving(true)
     try {
-      const street = form.street.trim()
-      const updates = {
-        bio: form.bio.trim(),
-        allergies: form.allergies.split(',').map(s => s.trim()).filter(Boolean),
-        cuisinePreferences: form.cuisinePreferences.split(',').map(s => s.trim()).filter(Boolean),
-        country: form.country,
-        city,
+      const postalCode = form.postalCode.trim()
+      const nextDetails = {
         postalCode,
-        instagram: form.instagram.trim().replace(/^@/, ''),
-        displayName: user.displayName || '',
-        email: user.email || '',
-        photoURL: profile?.photoURL || ''
+        country: form.country,
+        geo: postalCode ? await locatePostcode(postalCode, form.country) : null,
+        allergies: form.allergies.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20),
+        shareAllergies: form.shareAllergies
       }
-      await setDoc(doc(db, 'users', user.uid), updates, { merge: true })
+      const publicPart = {
+        bio: form.bio.trim(),
+        city: form.city.trim(),
+        cuisinePreferences: form.cuisines,
+        instagram: form.instagram.trim().replace(/^@/, ''),
+        displayName: profile?.displayName || user.displayName || ''
+      }
+      await saveProfile(user.uid, publicPart, nextDetails, profile || {})
+      setDetails(nextDetails)
+      setProfile((prev) => ({ ...Object.fromEntries(Object.entries(prev || {}).filter(([k]) => !PRIVATE_FIELDS.includes(k))), ...publicPart }))
 
-      // Write the sensitive street address into the private subcollection.
-      // Set even if empty so that a cleared field removes the old value.
-      await setDoc(doc(db, 'users', user.uid, 'private', 'address'), { street })
+      // Hosts of the dinners ahead get the new answer, or lose the old one.
+      const joined = await getDocs(query(collection(db, 'dinners'), where('guests', 'array-contains', user.uid)))
+      await Promise.all(joined.docs.filter((d) => !isPastDinner(d.data())).map((d) => shareNeeds(d.id, user.uid, nextDetails).catch(() => {})))
 
-      setProfile(prev => ({ ...prev, ...updates }))
-      setLegacyAddress('')
       setEditing(false)
-      showToast(t('profile.profileSaved'), 'success')
+      showToast(postalCode && !nextDetails.geo ? t('profile.savedNoPlace') : t('profile.profileSaved'), 'success')
     } catch (err) {
       console.error('Save profile error:', err)
       showToast(t('profile.saveError'), 'error')
@@ -257,6 +226,7 @@ export default function ProfilePage() {
       // 2. Remove user from guest arrays of all dinners they joined
       const guestSnap = await getDocs(query(collection(db, 'dinners'), where('guests', 'array-contains', uid)))
       for (const d of guestSnap.docs) {
+        await deleteDoc(doc(db, 'dinners', d.id, 'needs', uid)).catch(() => {})
         await updateDoc(d.ref, { guests: arrayRemove(uid) })
       }
 
@@ -267,6 +237,8 @@ export default function ProfilePage() {
         for (const team of teamsSnap.docs) {
           const data = team.data()
           if (data.member1Id === uid || data.member2Id === uid) {
+            await deleteDoc(doc(team.ref, 'private', 'contact')).catch(() => {})
+            await deleteDoc(doc(team.ref, 'private', 'route')).catch(() => {})
             await deleteDoc(team.ref)
           }
         }
@@ -278,12 +250,16 @@ export default function ProfilePage() {
         // Delete all teams in this event first
         const teamsSnap = await getDocs(collection(db, 'runningDinners', d.id, 'teams'))
         for (const team of teamsSnap.docs) {
+          await deleteDoc(doc(team.ref, 'private', 'contact')).catch(() => {})
+          await deleteDoc(doc(team.ref, 'private', 'route')).catch(() => {})
           await deleteDoc(team.ref)
         }
         await deleteDoc(d.ref)
       }
 
-      // 5. Delete user document
+      // 5. Delete private details, then the user document
+      await deleteDoc(doc(db, 'users', uid, 'private', 'details'))
+      await deleteDoc(doc(db, 'users', uid, 'private', 'address'))
       await deleteDoc(doc(db, 'users', uid))
 
       // 6. Try deleting Auth account directly (works if login is recent enough)
@@ -324,13 +300,10 @@ export default function ProfilePage() {
 
   const displayName = profile?.displayName || t('common.user')
   const photoURL = profile?.photoURL || ''
-  // Public display: never shows street / house number. City + postal code only.
-  // Fallback: if the user hasn't filled the new fields yet, show the legacy
-  // string read-only so the profile isn't empty mid-migration.
-  const publicLocationLine = [profile?.postalCode, profile?.city].filter(Boolean).join(' ')
-  const hasNewAddress = !!(profile?.city || profile?.postalCode)
-  const displayAddress = hasNewAddress ? publicLocationLine : legacyAddress
-  const displayCountry = profile?.country
+  const isMine = Boolean(isOwnProfile)
+  const allCuisines = [...Object.values(CUISINE_VALUES).slice(1), ...form.cuisines.filter((c) => !CUISINE_KEY_BY_VALUE[c])]
+  const cuisineName = (c) => (CUISINE_KEY_BY_VALUE[c] ? t(`discover.cuisines.${CUISINE_KEY_BY_VALUE[c]}`) : c)
+  const toggleCuisine = (c) => setForm((prev) => ({ ...prev, cuisines: prev.cuisines.includes(c) ? prev.cuisines.filter((x) => x !== c) : [...prev.cuisines, c] }))
 
   // The left page shows what this person likes to cook or eat.
   const upcomingFirst = [...hostedDinners].sort((x, y) => (parseDinnerDate(y)?.getTime() || 0) - (parseDinnerDate(x)?.getTime() || 0))
@@ -353,16 +326,14 @@ export default function ProfilePage() {
           </div>
           <div className="person-name">
             <h1>{displayName}</h1>
-            <p>
-              {[displayAddress && displayAddress.replace(/\n/g, ', '), displayAddress && displayCountry && t(`countries.${displayCountry}`, { defaultValue: displayCountry })].filter(Boolean).join(', ')}
-            </p>
+            {profile?.city && <p>{profile.city}</p>}
           </div>
         </header>
 
         {isOwnProfile && (
           <div className="person-tools">
             <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
-            {!editing && <button className="btn btn-primary" onClick={() => setEditing(true)}>{t('profile.edit')}</button>}
+            {!editing && !detailsMissing && <button className="btn btn-primary" onClick={() => setEditing(true)}>{t('profile.edit')}</button>}
             <button className="btn btn-outline" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
               {uploading ? t('common.saving') : t('profile.changePhoto')}
             </button>
@@ -371,69 +342,76 @@ export default function ProfilePage() {
         )}
 
         {editing ? (
-          <div className="person-form">
+          <form className="person-form" onSubmit={handleSave}>
             <div className="form-group">
               <label className="form-label" htmlFor="p-bio">{t('profile.about')}</label>
-              <textarea id="p-bio" className="form-textarea" placeholder={t('profile.aboutPlaceholder')} value={form.bio} onChange={set('bio')} rows={3} />
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label" htmlFor="p-plz">{t('profile.postalCode')} <span className="required">*</span></label>
-                <input id="p-plz" className="form-input" type="text" placeholder={t('profile.postalCodePlaceholder')} value={form.postalCode} onChange={set('postalCode')} required />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="p-city">{t('profile.city')} <span className="required">*</span></label>
-                <input id="p-city" className="form-input" type="text" placeholder={t('profile.cityPlaceholder')} value={form.city} onChange={set('city')} required />
-              </div>
+              <textarea id="p-bio" className="form-textarea" placeholder={t('profile.aboutPlaceholder')} value={form.bio} onChange={set('bio')} rows={3} maxLength={1000} />
             </div>
             <div className="form-group">
-              <label className="form-label" htmlFor="p-country">{t('profile.country')}</label>
-              <select id="p-country" className="form-select" value={form.country} onChange={set('country')}>
-                {COUNTRY_CODES.map(code => (<option key={code} value={code}>{t(`countries.${code}`)}</option>))}
-              </select>
+              <label className="form-label" htmlFor="p-city">{t('profile.city')} <span className="required">*</span></label>
+              <input id="p-city" className="form-input" type="text" placeholder={t('profile.cityPlaceholder')} value={form.city} onChange={set('city')} maxLength={100} required />
             </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="p-street">{t('profile.street')}</label>
-              <input id="p-street" className="form-input" type="text" placeholder={t('profile.streetPlaceholder')} value={form.street} onChange={set('street')} />
-              <small className="form-hint">{t('profile.addressPrivacyHint')}</small>
-              {legacyAddress && !form.city && !form.postalCode && <small className="form-hint">{t('profile.legacyAddressNotice')}</small>}
-            </div>
+            <fieldset className="form-group">
+              <legend className="form-label">{t('profile.cuisinePrefs')}</legend>
+              <div className="picks">
+                {allCuisines.map((c) => (
+                  <label key={c} className="pick">
+                    <input type="checkbox" checked={form.cuisines.includes(c)} onChange={() => toggleCuisine(c)} />
+                    <span>{cuisineName(c)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="form-group">
               <label className="form-label" htmlFor="p-insta">{t('profile.instagram')}</label>
               <div className="instagram-input-wrapper">
                 <span className="instagram-input-prefix">@</span>
-                <input id="p-insta" className="form-input instagram-input" placeholder={t('profile.instagramPlaceholder')} value={form.instagram}
+                <input id="p-insta" className="form-input instagram-input" placeholder={t('profile.instagramPlaceholder')} value={form.instagram} maxLength={30}
                   onChange={(e) => { const val = e.target.value.replace(/[^a-zA-Z0-9._]/g, ''); setForm(prev => ({ ...prev, instagram: val })) }} />
               </div>
-              <small className="form-hint">{t('profile.instagramHint')}</small>
             </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="p-allergies">{t('profile.allergies')}</label>
-              <input id="p-allergies" className="form-input" placeholder={t('profile.allergiesPlaceholder')} value={form.allergies} onChange={set('allergies')} />
-              <small className="form-hint">{t('profile.commaSeparated')}</small>
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="p-cuisines">{t('profile.cuisinePrefs')}</label>
-              <input id="p-cuisines" className="form-input" placeholder={t('profile.cuisinePrefsPlaceholder')} value={form.cuisinePreferences} onChange={set('cuisinePreferences')} />
-              <small className="form-hint">{t('profile.commaSeparated')}</small>
-            </div>
+
+            <section className="only-you" aria-labelledby="p-private">
+              <h2 id="p-private">{t('profile.onlyYou')}</h2>
+              <p>{t('profile.onlyYouText')}</p>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="p-plz">{t('profile.postalCode')}</label>
+                  <input id="p-plz" className="form-input" type="text" inputMode="numeric" autoComplete="postal-code" placeholder={t('profile.postalCodePlaceholder')} value={form.postalCode} onChange={set('postalCode')} maxLength={10} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="p-country">{t('profile.country')}</label>
+                  <select id="p-country" className="form-select" value={form.country} onChange={set('country')}>
+                    {COUNTRY_CODES.map(code => (<option key={code} value={code}>{t(`countries.${code}`)}</option>))}
+                  </select>
+                </div>
+              </div>
+              <small className="form-hint">{t('profile.postalCodeHint')}</small>
+              <div className="form-group">
+                <label className="form-label" htmlFor="p-allergies">{t('profile.allergies')}</label>
+                <input id="p-allergies" className="form-input" placeholder={t('profile.allergiesPlaceholder')} value={form.allergies} onChange={set('allergies')} />
+                <small className="form-hint">{t('profile.commaSeparated')}</small>
+              </div>
+              <label className="form-toggle-label">
+                <input type="checkbox" className="tick" checked={form.shareAllergies} onChange={(e) => setForm((prev) => ({ ...prev, shareAllergies: e.target.checked }))} />
+                <span className="toggle-text">{t('profile.shareAllergies')}</span>
+              </label>
+            </section>
+
             <div className="form-actions">
-              <button className="btn btn-primary btn-large" onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
-              <button className="btn btn-outline btn-large" onClick={() => setEditing(false)}>{t('common.cancel')}</button>
+              <button type="submit" className="btn btn-primary btn-large" disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
+              <button type="button" className="btn btn-outline btn-large" onClick={() => setEditing(false)}>{t('common.cancel')}</button>
             </div>
-          </div>
+          </form>
         ) : (
           <>
             {profile?.bio && <p className="person-bio">{profile.bio}</p>}
-            {!profile?.bio && !profile?.allergies?.length && !profile?.cuisinePreferences?.length && isOwnProfile && (
+            {!profile?.bio && !profile?.cuisinePreferences?.length && isMine && (
               <p className="person-bio person-bio-empty">{t('profile.empty')}</p>
             )}
             <dl className="zettel-facts">
               {profile?.cuisinePreferences?.length > 0 && (
-                <div className="zettel-fact"><dt>{t('profile.likes')}</dt><dd>{profile.cuisinePreferences.join(', ')}</dd></div>
-              )}
-              {profile?.allergies?.length > 0 && (
-                <div className="zettel-fact"><dt>{t('profile.avoids')}</dt><dd>{profile.allergies.join(', ')}</dd></div>
+                <div className="zettel-fact"><dt>{t('profile.likes')}</dt><dd>{profile.cuisinePreferences.map(cuisineName).join(', ')}</dd></div>
               )}
               {avgRating && (
                 <div className="zettel-fact">
@@ -447,10 +425,18 @@ export default function ProfilePage() {
                   <dd><a href={`https://instagram.com/${profile.instagram}`} target="_blank" rel="noopener noreferrer" className="zettel-host" data-guide="instagram">@{profile.instagram}</a></dd>
                 </div>
               )}
-              {profile?.email && isOwnProfile && (
-                <div className="zettel-fact"><dt>{t('profile.email')}</dt><dd>{profile.email}</dd></div>
-              )}
             </dl>
+            {detailsMissing && <LoadError>{t('profile.privateMissing')}</LoadError>}
+            {isMine && details && (
+              <section className="only-you" aria-labelledby="p-private">
+                <h2 id="p-private">{t('profile.onlyYou')}</h2>
+                <dl>
+                  <div><dt>{t('profile.postalCode')}</dt><dd>{details.postalCode || t('profile.notGiven')}</dd></div>
+                  <div><dt>{t('profile.allergies')}</dt><dd>{details.allergies?.length > 0 ? details.allergies.join(', ') : t('profile.notGiven')}</dd></div>
+                </dl>
+                {details.allergies?.length > 0 && <p>{details.shareAllergies ? t('profile.sharing') : t('profile.notSharing')}</p>}
+              </section>
+            )}
           </>
         )}
 

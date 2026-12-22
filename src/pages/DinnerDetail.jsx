@@ -8,6 +8,9 @@ import { ArrowLeft, Instagram } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import DinnerChat from '../components/DinnerChat'
+import { useHome } from '../hooks/useHome'
+import { loadDetails, shareNeeds } from '../utils/account'
+import { distanceKm, distanceText } from '../utils/geo'
 import StarRating from '../components/StarRating'
 import Seats from '../components/Seats'
 import { DishStage, dishOf } from '../components/Dish'
@@ -52,6 +55,9 @@ export default function DinnerDetail() {
 
   // Private street address — only loaded if the viewer is host or confirmed guest.
   const [privateStreet, setPrivateStreet] = useState('')
+  const { home } = useHome()
+  // For the host: what confirmed guests have chosen to share.
+  const [needs, setNeeds] = useState({})
 
   useEffect(() => {
     if (import.meta.env.DEV && demo) {
@@ -109,7 +115,7 @@ export default function DinnerDetail() {
     const fetchPrivate = async () => {
       try {
         const snap = await getDoc(doc(db, 'dinners', id, 'private', 'location'))
-        if (!cancelled && snap.exists()) setPrivateStreet(snap.data().street || '')
+        if (!cancelled && snap.exists()) setPrivateStreet([snap.data().street, snap.data().postalCode].filter(Boolean).join(', '))
       } catch (e) { /* not authorized or not set */ }
     }
     fetchPrivate()
@@ -151,6 +157,23 @@ export default function DinnerDetail() {
     if (dinner.pendingGuests?.length) fetchProfiles(dinner.pendingGuests, setPendingProfiles)
   }, [dinner?.guests, dinner?.pendingGuests])
 
+  useEffect(() => {
+    if (demo) { if (demo.role === 'host') import('../dev/demoDinners').then((m) => setNeeds(m.demoNeeds)); return undefined }
+    if (!user || !dinner || dinner.hostId !== user.uid || !dinner.guests?.length) return undefined
+    let cancelled = false
+    Promise.all(dinner.guests.map((uid) => getDoc(doc(db, 'dinners', id, 'needs', uid))
+      .then((snap) => [uid, snap.exists() ? snap.data().allergies || [] : []])
+      .catch(() => [uid, []])))
+      .then((all) => { if (!cancelled) setNeeds(Object.fromEntries(all)) })
+    return () => { cancelled = true }
+  }, [dinner?.guests, dinner?.hostId, user?.uid])
+
+  // The seat is taken either way; sharing what one cannot eat must never undo it.
+  const tellHost = async () => {
+    if (demo) return
+    try { await shareNeeds(id, user.uid, await loadDetails(user.uid)) } catch (e) { /* host asks at the table */ }
+  }
+
   // Direct join (no approval needed)
   const handleJoin = async () => {
     if (!user) { setShowLogin(true); return }
@@ -158,6 +181,7 @@ export default function DinnerDetail() {
     try {
       await save(doc(db, 'dinners', id), { guests: arrayUnion(user.uid) })
       setDinner(prev => ({ ...prev, guests: [...(prev.guests || []), user.uid] }))
+      tellHost()
       showToast(t('dinner.joinSuccess'), 'success')
     } catch (err) {
       showToast(t('dinner.joinError'), 'error')
@@ -172,6 +196,7 @@ export default function DinnerDetail() {
     try {
       await save(doc(db, 'dinners', id), { pendingGuests: arrayUnion(user.uid) })
       setDinner(prev => ({ ...prev, pendingGuests: [...(prev.pendingGuests || []), user.uid] }))
+      tellHost()
       showToast(t('dinner.requestSent'), 'success')
     } catch (err) {
       showToast(t('dinner.requestError'), 'error')
@@ -182,6 +207,7 @@ export default function DinnerDetail() {
   const handleLeave = async () => {
     setJoining(true)
     try {
+      if (!demo) await shareNeeds(id, user.uid, null).catch(() => {})
       await save(doc(db, 'dinners', id), { guests: arrayRemove(user.uid) })
       setDinner(prev => ({ ...prev, guests: (prev.guests || []).filter(g => g !== user.uid) }))
       showToast(t('dinner.leaveSuccess'), 'info')
@@ -194,6 +220,7 @@ export default function DinnerDetail() {
   const handleCancelRequest = async () => {
     setJoining(true)
     try {
+      if (!demo) await shareNeeds(id, user.uid, null).catch(() => {})
       await save(doc(db, 'dinners', id), { pendingGuests: arrayRemove(user.uid) })
       setDinner(prev => ({ ...prev, pendingGuests: (prev.pendingGuests || []).filter(g => g !== user.uid) }))
       showToast(t('dinner.requestWithdrawn'), 'info')
@@ -415,7 +442,7 @@ export default function DinnerDetail() {
           <div className="zettel-fact">
             <dt>{t('dinner.where')}</dt>
             <dd>
-              {dinner.location && <span className="zettel-place">{dinner.location}</span>}
+              {dinner.location && <span className="zettel-place">{[dinner.location, !isHost && distanceText(t, distanceKm(home, dinner.geo))].filter(Boolean).join(', ')}</span>}
               {/* Street address is only visible to the host or confirmed guests.
                   `privateStreet` comes from the /private/location subcollection.
                   `dinner.address` is the legacy field on older dinners and is
@@ -457,6 +484,7 @@ export default function DinnerDetail() {
               {(dinner.guests || []).map(uid => (
                 <li key={uid} className="zettel-row">
                   <span className="zettel-person">{person(uid, guestProfiles)}</span>
+                  {needs[uid]?.length > 0 && <span className="guest-needs">{t('dinner.cannotEat', { list: needs[uid].join(', ') })}</span>}
                 </li>
               ))}
             </ul>

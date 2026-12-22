@@ -26,6 +26,8 @@ export default function DinnerChat({ dinnerId, dinner, demo = false }) {
       return undefined
     }
 
+    if (!isParticipant) return undefined
+
     const messagesRef = collection(db, 'dinners', dinnerId, 'messages')
     const q = query(messagesRef, orderBy('createdAt', 'asc'))
 
@@ -35,10 +37,10 @@ export default function DinnerChat({ dinnerId, dinner, demo = false }) {
         ...doc.data()
       }))
       setMessages(msgs)
-    })
+    }, () => setMessages([]))
 
     return unsubscribe
-  }, [dinnerId])
+  }, [dinnerId, isParticipant])
 
   // Fetch profile photos for all unique users in the chat
   useEffect(() => {

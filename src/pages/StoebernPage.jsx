@@ -8,6 +8,9 @@ import { ArrowRight, ChevronDown, Bookmark, UtensilsCrossed } from 'lucide-react
 import { useTranslation } from 'react-i18next'
 import LoginModal from '../components/LoginModal'
 import Seats from '../components/Seats'
+import { useHome } from '../hooks/useHome'
+import { loadDetails, shareNeeds } from '../utils/account'
+import { distanceKm, distanceText } from '../utils/geo'
 import { DishImage, PhotoNote, dishOf } from '../components/Dish'
 import { parseDinnerDate, dinnerTime, CUISINE_KEY_BY_VALUE } from '../utils/dinner'
 
@@ -32,6 +35,7 @@ export default function StoebernPage() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const { showToast } = useToast()
+  const { home } = useHome()
   const navigate = useNavigate()
 
   const [allDinners, setAllDinners] = useState([])
@@ -204,6 +208,7 @@ export default function StoebernPage() {
           if (!DEMO_QUERY) await updateDoc(doc(db, 'dinners', dinnerId), { guests: arrayUnion(user.uid) })
           showToast(t('dinner.joinSuccess'), 'success')
         }
+        if (!DEMO_QUERY) loadDetails(user.uid).then((d) => shareNeeds(dinnerId, user.uid, d)).catch(() => {})
       } catch (err) {
         showToast(t('dinner.joinError'), 'error')
       }
@@ -416,7 +421,7 @@ export default function StoebernPage() {
                   </Link>
                 </h2>
                 <p className="slip-host">
-                  {[t('discover.planAt', { name: currentDinner.hostName || t('common.anonymous') }), currentDinner.location].filter(Boolean).join(' · ')}
+                  {[t('discover.planAt', { name: currentDinner.hostName || t('common.anonymous') }), currentDinner.location, distanceText(t, distanceKm(home, currentDinner.geo))].filter(Boolean).join(' · ')}
                 </p>
                 {(slip.cuisine || currentDinner.description) && (
                   <p className="slip-desc">

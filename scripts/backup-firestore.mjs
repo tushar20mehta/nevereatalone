@@ -25,7 +25,7 @@ import { dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
 
 const PROJECT = 'nevereatalone-2'
-const COLLECTIONS = ['users', 'dinners']
+const COLLECTIONS = ['users', 'dinners', 'runningDinners']
 
 function parseArgs() {
   const args = process.argv.slice(2)
